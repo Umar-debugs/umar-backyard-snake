@@ -145,7 +145,7 @@ export default function App() {
     >
       {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
       {isPlayingOrOverlay && (
-        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*22/16))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0">
+        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*4/3))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0">
           {/* Score & Best */}
           <div
             className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 retro-panel-border sm:gap-3.5 sm:px-3.5"
@@ -253,12 +253,12 @@ export default function App() {
       <div
         className={`relative flex w-full items-center justify-center ${
           hud.state === 'TITLE_MENU'
-            ? 'max-w-[min(95vw,calc((100vh-44px)*22/16))]'
-            : 'max-w-[min(95vw,calc((100vh-116px)*22/16))]'
+            ? 'max-w-[min(95vw,calc((100vh-44px)*4/3))]'
+            : 'max-w-[min(95vw,calc((100vh-116px)*4/3))]'
         }`}
       >
         <div
-          className="relative w-full aspect-[22/16] overflow-hidden rounded-[4px] border-4 transition-colors duration-700"
+          className="relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700"
           style={{
             borderColor: hud.borderOuter,
             boxShadow: '0 8px 0 rgba(10, 18, 8, 0.55), 0 16px 36px rgba(5, 10, 4, 0.58)',

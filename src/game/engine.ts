@@ -66,6 +66,33 @@ interface AmbientMote {
   speedY: number;
 }
 
+type CrowdMood = 'IDLE' | 'CHEER_SMALL' | 'CLAP' | 'BOO';
+
+interface Spectator {
+  x: number;
+  y: number;
+  side: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT';
+  skin: string;
+  hair: string;
+  shirt: string;
+  hatColor: string | null;
+  phase: number;
+}
+
+const SKIN_TONES = ['#F5CFA0', '#E8B884', '#C9905B', '#9E683B', '#734726'];
+const HAIR_COLORS = ['#2E1C0E', '#5E3818', '#B87A28', '#8A331C', '#1F1B1A', '#C4AE8B'];
+const SHIRT_COLORS = [
+  '#D9413B',
+  '#3B78D9',
+  '#4AA842',
+  '#E8A827',
+  '#8E44CC',
+  '#E86B9B',
+  '#2FA8A8',
+  '#E36E29',
+];
+const HAT_COLORS = ['#E84A3C', '#2E72D9', '#E6B827', '#3E9E47', '#F2EDE4'];
+
 const DIR_VECTORS: Record<Direction, Point> = {
   UP: { x: 0, y: -1 },
   DOWN: { x: 0, y: 1 },
@@ -87,8 +114,10 @@ export class SnakeGameEngine {
   private audio: RetroAudio;
   private onHudUpdate: (snapshot: HudSnapshot) => void;
 
-  private readonly logicalW = (GRID_COLS + 2) * TILE_PX;
-  private readonly logicalH = (GRID_ROWS + 2) * TILE_PX;
+  // Outer ring (0..GRID+3) = audience spectators, inner ring (1..GRID+2) = walls, inner (2..GRID+1) = playfield
+  private readonly playOffset = 2; // tiles
+  private readonly logicalW = (GRID_COLS + 4) * TILE_PX;
+  private readonly logicalH = (GRID_ROWS + 4) * TILE_PX;
 
   private tileMap: number[][] = [];
   private bgCanvas: HTMLCanvasElement;
@@ -145,6 +174,9 @@ export class SnakeGameEngine {
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
   private motes: AmbientMote[] = [];
+  private spectators: Spectator[] = [];
+  private crowdMood: CrowdMood = 'IDLE';
+  private crowdTimer = 0;
 
   private touchStart: Point | null = null;
 
@@ -222,6 +254,7 @@ export class SnakeGameEngine {
       });
     }
 
+    this.generateSpectators();
     this.generateTileMap();
     this.setupDemoScene();
     this.bindEvents();
@@ -256,21 +289,75 @@ export class SnakeGameEngine {
     this.bgDirty = true;
   }
 
+  private generateSpectators(): void {
+    const list: Spectator[] = [];
+    const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+    const makePerson = (x: number, y: number, side: Spectator['side']): Spectator => ({
+      x,
+      y,
+      side,
+      skin: pick(SKIN_TONES),
+      hair: pick(HAIR_COLORS),
+      shirt: pick(SHIRT_COLORS),
+      hatColor: Math.random() < 0.3 ? pick(HAT_COLORS) : null,
+      phase: Math.random() * Math.PI * 2,
+    });
+
+    // Top row standing outside north wall
+    for (let x = 2; x < GRID_COLS + 2; x++) {
+      list.push(makePerson(x * TILE_PX + 8, 9, 'TOP'));
+    }
+    // Bottom row standing outside south wall
+    for (let x = 2; x < GRID_COLS + 2; x++) {
+      list.push(makePerson(x * TILE_PX + 8, (GRID_ROWS + 3) * TILE_PX + 9, 'BOTTOM'));
+    }
+    // Left side outside west wall
+    for (let y = 2; y < GRID_ROWS + 2; y++) {
+      list.push(makePerson(8, y * TILE_PX + 9, 'LEFT'));
+    }
+    // Right side outside east wall
+    for (let y = 2; y < GRID_ROWS + 2; y++) {
+      list.push(makePerson((GRID_COLS + 3) * TILE_PX + 8, y * TILE_PX + 9, 'RIGHT'));
+    }
+    // Corner cheerleaders
+    list.push(makePerson(TILE_PX + 8, 9, 'TOP'));
+    list.push(makePerson((GRID_COLS + 2) * TILE_PX + 8, 9, 'TOP'));
+    list.push(makePerson(TILE_PX + 8, (GRID_ROWS + 3) * TILE_PX + 9, 'BOTTOM'));
+    list.push(makePerson((GRID_COLS + 2) * TILE_PX + 8, (GRID_ROWS + 3) * TILE_PX + 9, 'BOTTOM'));
+
+    this.spectators = list;
+  }
+
   private rebuildBackgroundCache(): void {
     const bctx = this.bgCanvas.getContext('2d')!;
     bctx.imageSmoothingEnabled = false;
     const bt = this.atlas.biomes[this.levelDef.biome];
+    const po = this.playOffset * TILE_PX;
 
-    // Ground grid inside the walls
+    // 0. Outer spectator bleacher / lawn apron filling the entire canvas
+    bctx.fillStyle = this.levelDef.backdropBg;
+    bctx.fillRect(0, 0, this.logicalW, this.logicalH);
+    bctx.fillStyle = this.levelDef.backdropStripe;
+    for (let x = 0; x < this.logicalW; x += 16) {
+      bctx.fillRect(x, 0, 8, this.logicalH);
+    }
+    // Subtle bleacher bench strip beneath top/bottom spectators
+    bctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    bctx.fillRect(0, 12, this.logicalW, 4);
+    bctx.fillRect(0, (GRID_ROWS + 3) * TILE_PX + 12, this.logicalW, 4);
+    bctx.fillRect(12, 0, 4, this.logicalH);
+    bctx.fillRect((GRID_COLS + 3) * TILE_PX, 0, 4, this.logicalH);
+
+    // 1. Ground grid inside the walls (offset by 2 tiles)
     for (let y = 0; y < GRID_ROWS; y++) {
       for (let x = 0; x < GRID_COLS; x++) {
         const variant = this.tileMap[y][x];
-        bctx.drawImage(bt.ground[variant], (x + 1) * TILE_PX, (y + 1) * TILE_PX);
+        bctx.drawImage(bt.ground[variant], (x + this.playOffset) * TILE_PX, (y + this.playOffset) * TILE_PX);
       }
     }
 
     // Subtle atmospheric lighting overlay tuned per biome
-    const grad = bctx.createLinearGradient(0, 0, this.logicalW, this.logicalH);
+    const grad = bctx.createLinearGradient(po, po, po + GRID_COLS * TILE_PX, po + GRID_ROWS * TILE_PX);
     if (this.levelDef.biome === 'backyard' || this.levelDef.biome === 'beach') {
       grad.addColorStop(0, 'rgba(255, 248, 196, 0.10)');
       grad.addColorStop(0.55, 'rgba(255, 248, 196, 0.0)');
@@ -289,38 +376,40 @@ export class SnakeGameEngine {
       grad.addColorStop(1, 'rgba(30, 14, 6, 0.18)');
     }
     bctx.fillStyle = grad;
-    bctx.fillRect(TILE_PX, TILE_PX, GRID_COLS * TILE_PX, GRID_ROWS * TILE_PX);
+    bctx.fillRect(po, po, GRID_COLS * TILE_PX, GRID_ROWS * TILE_PX);
 
-    // Biome walls / borders
-    for (let x = 1; x <= GRID_COLS; x++) {
+    // 2. Biome walls / borders at tile ring 1 & GRID+2
+    for (let x = 0; x < GRID_COLS; x++) {
+      const gx = (x + this.playOffset) * TILE_PX;
       const isGate =
         this.wallMode === 'WRAP' &&
-        (x === Math.floor(GRID_COLS / 2) || x === Math.floor(GRID_COLS / 2) + 1);
+        (x === Math.floor(GRID_COLS / 2) - 1 || x === Math.floor(GRID_COLS / 2));
       if (isGate) {
-        this.drawGateGap(bctx, x * TILE_PX, 0, 'TOP');
-        this.drawGateGap(bctx, x * TILE_PX, (GRID_ROWS + 1) * TILE_PX, 'BOTTOM');
+        this.drawGateGap(bctx, gx, TILE_PX, 'TOP');
+        this.drawGateGap(bctx, gx, (GRID_ROWS + this.playOffset) * TILE_PX, 'BOTTOM');
       } else {
-        bctx.drawImage(bt.wallTop, x * TILE_PX, 0);
-        bctx.drawImage(bt.wallBottom, x * TILE_PX, (GRID_ROWS + 1) * TILE_PX);
+        bctx.drawImage(bt.wallTop, gx, TILE_PX);
+        bctx.drawImage(bt.wallBottom, gx, (GRID_ROWS + this.playOffset) * TILE_PX);
       }
     }
-    for (let y = 1; y <= GRID_ROWS; y++) {
+    for (let y = 0; y < GRID_ROWS; y++) {
+      const gy = (y + this.playOffset) * TILE_PX;
       const isGate =
         this.wallMode === 'WRAP' &&
-        (y === Math.floor(GRID_ROWS / 2) || y === Math.floor(GRID_ROWS / 2) + 1);
+        (y === Math.floor(GRID_ROWS / 2) - 1 || y === Math.floor(GRID_ROWS / 2));
       if (isGate) {
-        this.drawGateGap(bctx, 0, y * TILE_PX, 'LEFT');
-        this.drawGateGap(bctx, (GRID_COLS + 1) * TILE_PX, y * TILE_PX, 'RIGHT');
+        this.drawGateGap(bctx, TILE_PX, gy, 'LEFT');
+        this.drawGateGap(bctx, (GRID_COLS + this.playOffset) * TILE_PX, gy, 'RIGHT');
       } else {
-        bctx.drawImage(bt.wallLeft, 0, y * TILE_PX);
-        bctx.drawImage(bt.wallRight, (GRID_COLS + 1) * TILE_PX, y * TILE_PX);
+        bctx.drawImage(bt.wallLeft, TILE_PX, gy);
+        bctx.drawImage(bt.wallRight, (GRID_COLS + this.playOffset) * TILE_PX, gy);
       }
     }
 
-    bctx.drawImage(bt.wallCorner, 0, 0);
-    bctx.drawImage(bt.wallCorner, (GRID_COLS + 1) * TILE_PX, 0);
-    bctx.drawImage(bt.wallCorner, 0, (GRID_ROWS + 1) * TILE_PX);
-    bctx.drawImage(bt.wallCorner, (GRID_COLS + 1) * TILE_PX, (GRID_ROWS + 1) * TILE_PX);
+    bctx.drawImage(bt.wallCorner, TILE_PX, TILE_PX);
+    bctx.drawImage(bt.wallCorner, (GRID_COLS + this.playOffset) * TILE_PX, TILE_PX);
+    bctx.drawImage(bt.wallCorner, TILE_PX, (GRID_ROWS + this.playOffset) * TILE_PX);
+    bctx.drawImage(bt.wallCorner, (GRID_COLS + this.playOffset) * TILE_PX, (GRID_ROWS + this.playOffset) * TILE_PX);
 
     this.bgDirty = false;
   }
@@ -361,6 +450,8 @@ export class SnakeGameEngine {
 
     if (announce && this.state === 'PLAYING') {
       this.biomeFlashTimer = 0.55;
+      this.crowdMood = 'CLAP';
+      this.crowdTimer = 3.2;
       this.levelUpBanner = {
         level: this.levelDef.level,
         name: this.levelDef.name,
@@ -370,20 +461,31 @@ export class SnakeGameEngine {
       this.levelUpTimer = 2.9;
       this.audio.playLevelUp();
 
-      // Celebrate with colorful confetti bursts across the board
       const head = this.snake[0];
       this.spawnBurst(
-        (head.x + 1.5) * TILE_PX,
-        (head.y + 1.5) * TILE_PX,
+        (head.x + this.playOffset + 0.5) * TILE_PX,
+        (head.y + this.playOffset + 0.5) * TILE_PX,
         {
           ...this.activePalette,
           particle: this.levelDef.accentColor,
           particleAlt: this.levelDef.frameHighlight,
         },
-        24,
+        28,
       );
+      // Crowd confetti pop along top & bottom rows!
+      for (let i = 0; i < 4; i++) {
+        this.spawnBurst(
+          (4 + i * 4.5) * TILE_PX,
+          TILE_PX * 0.7,
+          {
+            ...this.activePalette,
+            particle: i % 2 === 0 ? '#FFE066' : this.levelDef.accentColor,
+            particleAlt: '#FFFFFF',
+          },
+          6,
+        );
+      }
 
-      // Swap collectibles immediately to the new biome's items!
       this.fruits = [];
       this.spawnPrimaryFruit();
       this.bonusCooldown = 7;
@@ -406,6 +508,8 @@ export class SnakeGameEngine {
     this.levelUpBanner = null;
     this.levelUpTimer = 0;
     this.biomeFlashTimer = 0;
+    this.crowdMood = 'IDLE';
+    this.crowdTimer = 0;
 
     this.activePalette = SNAKE_BROWN_PALETTE;
     this.activeItemId = null;
@@ -773,8 +877,8 @@ export class SnakeGameEngine {
   }
 
   private handleFruitEaten(fruit: ActiveFruit): void {
-    const px = (fruit.x + 1.5) * TILE_PX;
-    const py = (fruit.y + 1.5) * TILE_PX;
+    const px = (fruit.x + this.playOffset + 0.5) * TILE_PX;
+    const py = (fruit.y + this.playOffset + 0.5) * TILE_PX;
 
     this.activePalette = fruit.def.palette;
     this.activeItemId = fruit.def.id;
@@ -809,6 +913,14 @@ export class SnakeGameEngine {
 
       this.spawnFloatingText(px, py - 6, `+${gained}`, fruit.def.palette.light);
       this.audio.playEat(fruit.def.pitchHz, fruit.isBonus);
+      // Speak the collectible name out loud (e.g. "Banana!", "Apple!", "Diamond!")
+      this.audio.speakItem(fruit.def.label);
+
+      // Give the audience a cheerful mini bounce when eating a fruit
+      if (this.crowdMood === 'IDLE') {
+        this.crowdMood = 'CHEER_SMALL';
+        this.crowdTimer = 0.55;
+      }
 
       if (fruit.isBonus) {
         this.hitstopTimer = 0.038;
@@ -852,6 +964,8 @@ export class SnakeGameEngine {
     this.state = 'GAME_OVER';
     this.wallGraceActive = false;
     this.gameOverReason = reason;
+    this.crowdMood = 'BOO';
+    this.crowdTimer = 4.0;
     this.hitstopTimer = 0.065;
     this.shakeTime = 0.34;
     this.shakeMag = 4.2;
@@ -859,8 +973,8 @@ export class SnakeGameEngine {
 
     const head = this.snake[0];
     this.spawnBurst(
-      (head.x + 1.5) * TILE_PX,
-      (head.y + 1.5) * TILE_PX,
+      (head.x + this.playOffset + 0.5) * TILE_PX,
+      (head.y + this.playOffset + 0.5) * TILE_PX,
       this.activePalette,
       16,
     );
@@ -869,6 +983,14 @@ export class SnakeGameEngine {
 
   private update(dt: number): void {
     this.elapsed += dt;
+
+    if (this.crowdTimer > 0 && this.state !== 'PAUSED') {
+      this.crowdTimer -= dt;
+      if (this.crowdTimer <= 0 && this.state !== 'GAME_OVER') {
+        this.crowdTimer = 0;
+        this.crowdMood = 'IDLE';
+      }
+    }
 
     for (const m of this.motes) {
       m.x += m.speedX * dt;
@@ -1014,6 +1136,9 @@ export class SnakeGameEngine {
 
     ctx.drawImage(this.bgCanvas, 0, 0);
 
+    // Animated pixel crowd watching from around all 4 sides!
+    this.renderAudience(ctx);
+
     for (const fruit of this.fruits) {
       this.renderFruit(ctx, fruit);
     }
@@ -1065,9 +1190,106 @@ export class SnakeGameEngine {
     ctx.restore();
   }
 
+  private renderAudience(ctx: CanvasRenderingContext2D): void {
+    const mood = this.crowdMood;
+    for (let i = 0; i < this.spectators.length; i++) {
+      const sp = this.spectators[i];
+      let bobY = 0;
+      let shakeX = 0;
+      let armsMode: 'DOWN' | 'UP' | 'CLAP' | 'SLUMP' = 'DOWN';
+
+      if (mood === 'CLAP') {
+        // Excited jumping + rapid hand clapping!
+        bobY = -Math.abs(Math.sin(this.elapsed * 11 + sp.phase)) * 3.5;
+        armsMode = Math.floor(this.elapsed * 12 + sp.phase) % 2 === 0 ? 'CLAP' : 'UP';
+      } else if (mood === 'BOO') {
+        // Head-shaking disappointment + slumped arms
+        shakeX = Math.sin(this.elapsed * 14 + sp.phase) * 1.1;
+        bobY = 1;
+        armsMode = 'SLUMP';
+      } else if (mood === 'CHEER_SMALL') {
+        bobY = -Math.abs(Math.sin(this.elapsed * 9 + sp.phase)) * 1.8;
+        armsMode = 'UP';
+      } else {
+        bobY = Math.sin(this.elapsed * 2.4 + sp.phase) > 0.65 ? -1 : 0;
+      }
+
+      const cx = Math.round(sp.x + shakeX);
+      const cy = Math.round(sp.y + bobY);
+
+      // Tiny contact shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(cx - 4, Math.round(sp.y + 5), 8, 2);
+
+      // Torso / shirt
+      ctx.fillStyle = '#1E140E';
+      ctx.fillRect(cx - 4, cy - 1, 8, 6);
+      ctx.fillStyle = sp.shirt;
+      ctx.fillRect(cx - 3, cy, 6, 4);
+
+      // Arms responding to mood
+      if (armsMode === 'UP') {
+        ctx.fillStyle = sp.skin;
+        ctx.fillRect(cx - 5, cy - 4, 2, 4);
+        ctx.fillRect(cx + 3, cy - 4, 2, 4);
+      } else if (armsMode === 'CLAP') {
+        ctx.fillStyle = sp.skin;
+        ctx.fillRect(cx - 2, cy - 4, 4, 2);
+      } else if (armsMode === 'SLUMP') {
+        ctx.fillStyle = sp.shirt;
+        ctx.fillRect(cx - 5, cy + 1, 2, 3);
+        ctx.fillRect(cx + 3, cy + 1, 2, 3);
+      } else {
+        ctx.fillStyle = sp.skin;
+        ctx.fillRect(cx - 5, cy + 1, 1, 3);
+        ctx.fillRect(cx + 4, cy + 1, 1, 3);
+      }
+
+      // Head outline & skin
+      ctx.fillStyle = '#1E140E';
+      ctx.fillRect(cx - 3, cy - 6, 6, 6);
+      ctx.fillStyle = sp.skin;
+      ctx.fillRect(cx - 2, cy - 5, 4, 4);
+
+      // Hair or cap
+      ctx.fillStyle = sp.hatColor || sp.hair;
+      ctx.fillRect(cx - 2, cy - 6, 4, 2);
+      if (sp.hatColor) {
+        ctx.fillRect(cx - 3, cy - 5, 6, 1);
+      }
+
+      // Eyes
+      ctx.fillStyle = '#1A110C';
+      ctx.fillRect(cx - 1, cy - 3, 1, 1);
+      ctx.fillRect(cx + 1, cy - 3, 1, 1);
+
+      // Occasional pixel "BOO" or clap sparkle near spectators (kept cleanly inside canvas!)
+      if (mood === 'CLAP' && (i + Math.floor(this.elapsed * 5)) % 6 === 0) {
+        const sy = sp.side === 'TOP' ? cy + 6 : cy - 9;
+        ctx.fillStyle = '#FFE066';
+        ctx.fillRect(cx, sy, 1, 2);
+        ctx.fillRect(cx - 1, sy + 1, 3, 1);
+      } else if (mood === 'BOO' && (i === 5 || i === 14 || i === 24 || i === 33)) {
+        const bubbleX =
+          sp.side === 'LEFT' ? cx + 9 : sp.side === 'RIGHT' ? cx - 9 : cx;
+        const bubbleY =
+          (sp.side === 'TOP' ? cy + 10 : cy - 10) +
+          (Math.sin(this.elapsed * 6 + i) > 0 ? -1 : 0);
+        ctx.fillStyle = '#1E140E';
+        ctx.fillRect(bubbleX - 7, bubbleY - 4, 14, 7);
+        ctx.fillStyle = '#D9E4F2';
+        ctx.fillRect(bubbleX - 6, bubbleY - 3, 12, 5);
+        ctx.font = 'bold 5px Silkscreen, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#334A66';
+        ctx.fillText('BOO', bubbleX, bubbleY + 1);
+      }
+    }
+  }
+
   private renderFruit(ctx: CanvasRenderingContext2D, fruit: ActiveFruit): void {
-    const cx = (fruit.x + 1.5) * TILE_PX;
-    const cy = (fruit.y + 1.5) * TILE_PX;
+    const cx = (fruit.x + this.playOffset + 0.5) * TILE_PX;
+    const cy = (fruit.y + this.playOffset + 0.5) * TILE_PX;
 
     if (fruit.isBonus && fruit.ttl !== undefined && fruit.ttl < 3.0) {
       if (Math.floor(this.elapsed * 10) % 2 === 0) return;
@@ -1087,8 +1309,8 @@ export class SnakeGameEngine {
     }
 
     const sprite = this.atlas.items[fruit.def.id];
-    const drawX = Math.round(fruit.x * TILE_PX + TILE_PX);
-    const drawY = Math.round(fruit.y * TILE_PX + TILE_PX + bob - 1);
+    const drawX = Math.round((fruit.x + this.playOffset) * TILE_PX);
+    const drawY = Math.round((fruit.y + this.playOffset) * TILE_PX + bob - 1);
     ctx.drawImage(sprite, drawX, drawY);
   }
 
@@ -1112,8 +1334,8 @@ export class SnakeGameEngine {
 
   private renderSnake(ctx: CanvasRenderingContext2D, alpha: number): void {
     const toPx = (gx: number, gy: number): Point => ({
-      x: (gx + 1.5) * TILE_PX,
-      y: (gy + 1.5) * TILE_PX,
+      x: (gx + this.playOffset + 0.5) * TILE_PX,
+      y: (gy + this.playOffset + 0.5) * TILE_PX,
     });
 
     // Each segment slides strictly along its straight axis from prev -> curr
@@ -1485,6 +1707,7 @@ export class SnakeGameEngine {
 
   public destroy(): void {
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
+    this.audio.stopSpeech();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('blur', this.handleBlur);
     this.canvas.removeEventListener('touchstart', this.handleTouchStart);

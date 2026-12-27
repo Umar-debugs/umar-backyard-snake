@@ -18,10 +18,47 @@ export class RetroAudio {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted) {
+      this.stopSpeech();
+    }
     try {
       localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
     } catch {
       // Ignore storage errors
+    }
+  }
+
+  public stopSpeech(): void {
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // Ignore speech errors
+    }
+  }
+
+  /**
+   * Speaks the name of the collectible that was just eaten (e.g., "Banana!").
+   */
+  public speakItem(label: string): void {
+    if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance(label);
+      utter.lang = 'en-US';
+      utter.rate = 1.15;
+      utter.pitch = 1.18;
+      utter.volume = 0.95;
+
+      const voices = synth.getVoices();
+      const english = voices.find((v) => v.lang.startsWith('en') && v.localService) || voices.find((v) => v.lang.startsWith('en'));
+      if (english) utter.voice = english;
+
+      synth.speak(utter);
+    } catch {
+      // Ignore speech synthesis errors on restricted browsers
     }
   }
 
@@ -100,27 +137,54 @@ export class RetroAudio {
     source.start(now);
   }
 
+  private bandClap(delay: number, gainPeak: number, centerHz: number): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const sampleRate = this.ctx.sampleRate;
+    const duration = 0.045;
+    const frameCount = Math.max(1, Math.floor(sampleRate * duration));
+    const buffer = this.ctx.createBuffer(1, frameCount, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frameCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = centerHz;
+    filter.Q.value = 1.6;
+
+    const gain = this.ctx.createGain();
+    const now = this.ctx.currentTime + delay;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    source.start(now);
+  }
+
   public playTurn(): void {
     this.tone('triangle', 260, 190, 0.032, 0.035);
   }
 
   public playEat(pitchHz: number, isBonus: boolean): void {
-    // Crisp retro chomp + ascending fruit shimmer
-    this.noiseBurst(0.04, 0.06, 1100);
-    this.tone('square', pitchHz * 0.75, pitchHz, 0.065, 0.065, 0);
-    this.tone('square', pitchHz, pitchHz * 1.25, 0.075, 0.06, 0.055);
+    // Soft crisp chomp so the spoken item name stays clear
+    this.noiseBurst(0.032, 0.045, 1050);
+    this.tone('square', pitchHz * 0.75, pitchHz, 0.05, 0.04, 0);
+    this.tone('square', pitchHz, pitchHz * 1.25, 0.055, 0.035, 0.045);
     if (isBonus) {
-      this.tone('square', pitchHz * 1.5, pitchHz * 2, 0.12, 0.07, 0.11);
-      this.tone('triangle', pitchHz * 2, pitchHz * 2.25, 0.14, 0.06, 0.17);
-    } else {
-      this.tone('triangle', pitchHz * 1.5, pitchHz * 1.5, 0.09, 0.05, 0.11);
+      this.tone('triangle', pitchHz * 1.5, pitchHz * 2, 0.09, 0.04, 0.09);
     }
   }
 
   public playMilestone(): void {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      this.tone('square', n, n, 0.075, 0.045, 0.12 + idx * 0.055);
+      this.tone('square', n, n, 0.06, 0.03, 0.12 + idx * 0.05);
     });
   }
 
@@ -141,6 +205,7 @@ export class RetroAudio {
   }
 
   public playPause(): void {
+    this.stopSpeech();
     this.tone('square', 440, 330, 0.06, 0.04, 0);
   }
 
@@ -149,19 +214,75 @@ export class RetroAudio {
   }
 
   public playGameOver(): void {
-    this.noiseBurst(0.14, 0.12, 480, 0);
-    this.tone('sawtooth', 260, 90, 0.24, 0.085, 0);
-    this.tone('square', 311.13, 293.66, 0.14, 0.055, 0.18);
-    this.tone('square', 277.18, 261.63, 0.14, 0.055, 0.34);
-    this.tone('square', 233.08, 174.61, 0.32, 0.065, 0.5);
+    this.stopSpeech();
+    this.noiseBurst(0.12, 0.1, 480, 0);
+    this.tone('sawtooth', 260, 90, 0.22, 0.075, 0);
+    this.playCrowdBoo();
+  }
+
+  /**
+   * Layered playful stadium crowd "BOOOOO!" sound when failing before clearing a level.
+   */
+  public playCrowdBoo(): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    const voices = [
+      { start: 195, end: 138, delay: 0.14, dur: 0.95, vol: 0.045 },
+      { start: 162, end: 112, delay: 0.18, dur: 1.05, vol: 0.042 },
+      { start: 232, end: 164, delay: 0.22, dur: 0.92, vol: 0.035 },
+      { start: 140, end: 98, delay: 0.26, dur: 1.1, vol: 0.04 },
+    ];
+    for (const v of voices) {
+      const now = this.ctx.currentTime + v.delay;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(v.start, now);
+      osc.frequency.exponentialRampToValueAtTime(v.end, now + v.dur);
+
+      // Low-pass formant shaping for an authentic "ooo" vowel quality
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(460, now);
+      filter.frequency.exponentialRampToValueAtTime(320, now + v.dur);
+      filter.Q.value = 3.2;
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(v.vol, now + 0.14);
+      gain.gain.setValueAtTime(v.vol * 0.9, now + v.dur * 0.65);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + v.dur);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + v.dur + 0.03);
+    }
+  }
+
+  /**
+   * Layered retro crowd applause (dozens of staggered filtered hand-claps!)
+   */
+  public playCrowdApplause(): void {
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    // Soft background cheering swell
+    this.noiseBurst(1.4, 0.038, 1200, 0.05);
+    // 28 staggered hand-claps across ~1.65 seconds
+    for (let i = 0; i < 28; i++) {
+      const delay = 0.04 + Math.random() * 1.55;
+      const env = delay < 0.3 ? delay / 0.3 : delay > 1.25 ? (1.6 - delay) / 0.35 : 1;
+      const vol = (0.04 + Math.random() * 0.045) * Math.max(0.2, env);
+      const centerHz = 950 + Math.random() * 1300;
+      this.bandClap(delay, vol, centerHz);
+    }
   }
 
   public playLevelUp(): void {
     const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      this.tone('square', n, n, idx === notes.length - 1 ? 0.22 : 0.075, 0.055, idx * 0.065);
+      this.tone('square', n, n, idx === notes.length - 1 ? 0.2 : 0.07, 0.045, idx * 0.06);
     });
-    this.tone('triangle', 523.25, 1046.5, 0.25, 0.045, 0.26);
+    this.tone('triangle', 523.25, 1046.5, 0.24, 0.04, 0.24);
+    this.playCrowdApplause();
   }
 
   public playCornerSave(): void {
