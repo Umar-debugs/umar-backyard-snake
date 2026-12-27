@@ -1,0 +1,808 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Lock,
+  Map,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { WorldMapModal } from './components/WorldMapModal';
+import { SnakeGameEngine } from './game/engine';
+import {
+  ALL_COLLECTIBLES,
+  DIFFICULTY_CONFIGS,
+  Difficulty,
+  Direction,
+  HudSnapshot,
+  ItemSpriteKey,
+  LEVEL_DEFS,
+  SNAKE_BROWN_PALETTE,
+  WallMode,
+} from './game/types';
+
+const INITIAL_HUD: HudSnapshot = {
+  state: 'TITLE_MENU',
+  score: 0,
+  highScore: 0,
+  length: 4,
+  fruitsEaten: 0,
+  currentLevel: 1,
+  maxUnlockedLevel: 1,
+  levelName: 'Backyard Lawn',
+  levelShortName: 'Backyard',
+  levelTheme: 'Orchard Fruits',
+  levelStartScore: 0,
+  levelNextScore: 150,
+  nextLevelName: 'Beach',
+  biome: 'backyard',
+  frameBg: '#5E381B',
+  frameTrim: '#8A5B32',
+  frameHighlight: '#FFE082',
+  accentColor: '#8CE04B',
+  backdropBg: '#2E5420',
+  backdropStripe: '#2A4D1D',
+  borderOuter: '#331C0B',
+  currentPaletteName: SNAKE_BROWN_PALETTE.name,
+  currentPaletteBase: SNAKE_BROWN_PALETTE.base,
+  currentPaletteLight: SNAKE_BROWN_PALETTE.light,
+  currentItemId: null,
+  difficulty: 'CLASSIC',
+  wallMode: 'FENCE',
+  muted: false,
+  gameOverReason: null,
+  isNewHighScore: false,
+  wallName: 'picket fence',
+  itemCounts: {},
+  levelUpBanner: null,
+};
+
+const DIFFICULTY_LIST: Difficulty[] = ['RELAXED', 'CLASSIC', 'BRISK'];
+const WALL_MODES: { id: WallMode; label: string }[] = [
+  { id: 'FENCE', label: 'Walls' },
+  { id: 'WRAP', label: 'Wrap' },
+];
+
+export default function App() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<SnakeGameEngine | null>(null);
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [itemIcons, setItemIcons] = useState<Partial<Record<ItemSpriteKey, string>>>({});
+  const [mapOpen, setMapOpen] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const engine = new SnakeGameEngine(canvas, (snap) => {
+      setHud(snap);
+    });
+    engineRef.current = engine;
+
+    const icons: Partial<Record<ItemSpriteKey, string>> = {};
+    (Object.keys(ALL_COLLECTIBLES) as ItemSpriteKey[]).forEach((key) => {
+      icons[key] = engine.getItemIconUrl(key);
+    });
+    setItemIcons(icons);
+
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, []);
+
+  const eatenEntries = useMemo(() => {
+    return (Object.keys(hud.itemCounts) as ItemSpriteKey[])
+      .filter((key) => (hud.itemCounts[key] || 0) > 0 && ALL_COLLECTIBLES[key])
+      .map((key) => ({
+        def: ALL_COLLECTIBLES[key],
+        count: hud.itemCounts[key] || 0,
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+  }, [hud.itemCounts]);
+
+  const handleDir = (dir: Direction) => {
+    engineRef.current?.queueDirection(dir);
+  };
+
+  const openMap = () => {
+    if (hud.state === 'PLAYING') {
+      engineRef.current?.pauseGame();
+    }
+    setMapOpen(true);
+  };
+
+  const handlePlayFromMap = (levelNum: number) => {
+    setMapOpen(false);
+    engineRef.current?.startGame(levelNum);
+  };
+
+  const handleSelectPreview = (levelNum: number) => {
+    engineRef.current?.previewLevel(levelNum);
+  };
+
+  const isPlayingOrOverlay = hud.state !== 'TITLE_MENU';
+
+  const levelSpan = Math.max(1, hud.levelNextScore - hud.levelStartScore);
+  const levelProgressPct = Math.min(
+    100,
+    Math.max(0, ((hud.score - hud.levelStartScore) / levelSpan) * 100),
+  );
+  const ptsToNext = Math.max(0, hud.levelNextScore - hud.score);
+
+  return (
+    <div
+      className="relative flex h-screen w-screen flex-col items-center justify-center overflow-hidden select-none transition-colors duration-700"
+      style={{
+        backgroundColor: hud.backdropBg,
+        backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 12px, ${hud.backdropBg} 12px, ${hud.backdropBg} 24px)`,
+      }}
+    >
+      {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
+      {isPlayingOrOverlay && (
+        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*22/16))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0">
+          {/* Score & Best */}
+          <div
+            className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 retro-panel-border sm:gap-3.5 sm:px-3.5"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-retro text-base leading-none text-[#E8CFA8] sm:text-lg">
+                Score
+              </span>
+              <span className="font-pixel text-sm leading-none text-[#FFF6DE] tabular-nums sm:text-base">
+                {hud.score}
+              </span>
+            </div>
+            <span className="text-[#FFF6DE]/30" aria-hidden="true">
+              |
+            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-retro text-base leading-none text-[#E8CFA8] sm:text-lg">
+                Best
+              </span>
+              <span
+                className="font-pixel text-sm leading-none tabular-nums sm:text-base"
+                style={{ color: hud.frameHighlight }}
+              >
+                {hud.highScore}
+              </span>
+            </div>
+          </div>
+
+          {/* Interactive Level Progress Meter (click to open World Map!) */}
+          <button
+            type="button"
+            onClick={openMap}
+            title="Open World Map"
+            className="hidden cursor-pointer items-center gap-2.5 rounded-sm px-3 py-1.5 retro-panel-border transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-[#FFD966] md:flex"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <div className="flex items-center gap-1.5">
+              <span
+                className="font-pixel text-xs leading-none"
+                style={{ color: hud.accentColor }}
+              >
+                Lv {hud.currentLevel}
+              </span>
+              <span className="font-retro whitespace-nowrap text-lg leading-none text-[#FFF6DE]">
+                {hud.levelShortName}
+              </span>
+            </div>
+            <div className="relative h-2.5 w-24 overflow-hidden rounded-[1px] border border-[#1E1208] bg-[#24160C]">
+              <div
+                className="h-full transition-all duration-300"
+                style={{
+                  width: `${levelProgressPct}%`,
+                  backgroundColor: hud.accentColor,
+                }}
+              />
+            </div>
+            <span className="font-retro text-sm leading-none text-[#E8CFA8] tabular-nums">
+              {hud.score}/{hud.levelNextScore}
+            </span>
+          </button>
+
+          {/* Compact Utility Actions: World Map, Sound & Pause */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={openMap}
+              aria-label="Open World Map"
+              title="World Map"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border transition-colors hover:brightness-115 focus-visible:outline-2 focus-visible:outline-[#FFD966] sm:h-10 sm:w-10"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              <Map className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.toggleMute()}
+              aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'}
+              title={hud.muted ? 'Unmute sound (M)' : 'Mute sound (M)'}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border transition-colors hover:brightness-115 focus-visible:outline-2 focus-visible:outline-[#FFD966] sm:h-10 sm:w-10"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.togglePause()}
+              aria-label={hud.state === 'PAUSED' ? 'Resume game' : 'Pause game'}
+              title={hud.state === 'PAUSED' ? 'Resume (Space)' : 'Pause (Space)'}
+              disabled={hud.state === 'GAME_OVER'}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border transition-colors hover:brightness-115 disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#FFD966] sm:h-10 sm:w-10"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              {hud.state === 'PAUSED' ? (
+                <Play className="h-4 w-4 fill-current" />
+              ) : (
+                <Pause className="h-4 w-4 fill-current" />
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Isolated Pixel-Art Game Canvas Viewport */}
+      <div
+        className={`relative flex w-full items-center justify-center ${
+          hud.state === 'TITLE_MENU'
+            ? 'max-w-[min(95vw,calc((100vh-44px)*22/16))]'
+            : 'max-w-[min(95vw,calc((100vh-116px)*22/16))]'
+        }`}
+      >
+        <div
+          className="relative w-full aspect-[22/16] overflow-hidden rounded-[4px] border-4 transition-colors duration-700"
+          style={{
+            borderColor: hud.borderOuter,
+            boxShadow: '0 8px 0 rgba(10, 18, 8, 0.55), 0 16px 36px rgba(5, 10, 4, 0.58)',
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            className="pixelated block h-full w-full"
+            aria-label="Backyard Snake game board"
+          />
+
+          {/* Current snake color badge tucked neatly in corner during play */}
+          {hud.state === 'PLAYING' && (
+            <div className="pointer-events-none absolute right-2 bottom-2 flex items-center gap-1.5 rounded-[2px] bg-[#1D1209]/85 px-2 py-0.5">
+              {hud.currentItemId && itemIcons[hud.currentItemId] ? (
+                <img
+                  src={itemIcons[hud.currentItemId]}
+                  alt={hud.currentPaletteName}
+                  className="pixelated h-3.5 w-3.5 shrink-0"
+                />
+              ) : (
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 border border-[#120A04]"
+                  style={{ backgroundColor: hud.currentPaletteBase }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="font-retro text-sm leading-none text-[#FFF2D4]">
+                {hud.currentPaletteName}
+              </span>
+              <span className="text-[#FFF2D4]/40 md:hidden" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-retro text-sm leading-none text-[#FFE082] md:hidden tabular-nums">
+                Lv {hud.currentLevel}
+              </span>
+            </div>
+          )}
+
+          {/* Non-blocking LEVEL UP Celebration Banner */}
+          {hud.state === 'PLAYING' && hud.levelUpBanner && (
+            <div className="pointer-events-none absolute inset-x-0 top-5 z-20 flex justify-center px-3">
+              <div
+                className="flex flex-col items-center rounded-[3px] border-[3px] border-[#1F1208] px-5 py-2 text-center shadow-lg"
+                style={{
+                  backgroundColor: 'rgba(30, 18, 9, 0.92)',
+                  boxShadow: `0 0 0 2px ${hud.accentColor}, 0 6px 0 rgba(0,0,0,0.45)`,
+                }}
+              >
+                <span
+                  className="font-pixel text-sm sm:text-base"
+                  style={{ color: hud.accentColor }}
+                >
+                  Level {hud.levelUpBanner.level} · {hud.levelUpBanner.name}
+                </span>
+                <span className="font-retro mt-0.5 text-base leading-none text-[#FFF2D4] sm:text-lg">
+                  Collect {hud.levelUpBanner.collectibleTheme}
+                  {hud.levelUpBanner.isEndless ? ' (Endless+ Speed!)' : ''}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* TITLE SCREEN OVERLAY */}
+          {hud.state === 'TITLE_MENU' && !mapOpen && (
+            <div className="absolute inset-0 flex flex-col items-center justify-between px-3 py-3 sm:px-5 sm:py-5">
+              {/* Top corner controls */}
+              <div className="flex w-full items-center justify-between">
+                <button
+                  type="button"
+                  onClick={openMap}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[#6E4220] px-3 py-1.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                >
+                  <Map className="h-4 w-4" />
+                  <span>World Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.toggleMute()}
+                  aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'}
+                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm bg-[#6E4220] text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                >
+                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                </button>
+              </div>
+
+              {/* Center Title Lockup + CTA */}
+              <div
+                className="flex flex-col items-center gap-2.5 rounded-[4px] px-5 py-3.5 sm:gap-3.5 sm:px-8 sm:py-5"
+                style={{
+                  backgroundColor: 'rgba(38, 22, 10, 0.88)',
+                  border: '3px solid #261408',
+                  boxShadow:
+                    'inset 0 2px 0 rgba(217, 158, 92, 0.45), 0 8px 0 rgba(16, 28, 12, 0.65)',
+                }}
+              >
+                <svg
+                  viewBox="0 0 360 110"
+                  className="h-auto w-[225px] sm:w-[320px]"
+                  role="img"
+                  aria-label="Backyard Snake"
+                >
+                  <g shapeRendering="crispEdges">
+                    <rect x="132" y="14" width="24" height="12" fill="#361B0A" />
+                    <rect x="134" y="16" width="20" height="8" fill="#8C4B20" />
+                    <rect x="136" y="16" width="16" height="3" fill="#B9733C" />
+                    <rect x="150" y="10" width="20" height="16" fill="#361B0A" />
+                    <rect x="152" y="12" width="16" height="12" fill="#8C4B20" />
+                    <rect x="154" y="12" width="12" height="4" fill="#B9733C" />
+                    <rect x="116" y="16" width="18" height="10" fill="#361B0A" />
+                    <rect x="118" y="18" width="14" height="6" fill="#D9352B" />
+                    <rect x="120" y="18" width="10" height="2" fill="#FF7D70" />
+                    <rect x="166" y="6" width="26" height="22" fill="#361B0A" />
+                    <rect x="168" y="8" width="22" height="18" fill="#8C4B20" />
+                    <rect x="170" y="8" width="18" height="5" fill="#B9733C" />
+                    <rect x="180" y="10" width="6" height="6" fill="#FFFDF2" />
+                    <rect x="182" y="12" width="4" height="4" fill="#1C1108" />
+                    <rect x="182" y="12" width="2" height="2" fill="#FFFFFF" />
+                    <rect x="192" y="17" width="10" height="3" fill="#E83A51" />
+                    <rect x="202" y="15" width="3" height="2" fill="#E83A51" />
+                    <rect x="202" y="20" width="3" height="2" fill="#E83A51" />
+                    <rect x="220" y="12" width="14" height="14" fill="#42100E" />
+                    <rect x="222" y="14" width="10" height="10" fill="#D9352B" />
+                    <rect x="224" y="15" width="3" height="3" fill="#FF7D70" />
+                    <rect x="226" y="9" width="3" height="4" fill="#5C3116" />
+                    <rect x="229" y="10" width="4" height="3" fill="#4DA83B" />
+                  </g>
+
+                  <text
+                    x="180"
+                    y="62"
+                    textAnchor="middle"
+                    fontFamily="Silkscreen, monospace"
+                    fontSize="36"
+                    fontWeight="700"
+                    fill="#261408"
+                    transform="translate(3,3)"
+                  >
+                    BACKYARD
+                  </text>
+                  <text
+                    x="180"
+                    y="62"
+                    textAnchor="middle"
+                    fontFamily="Silkscreen, monospace"
+                    fontSize="36"
+                    fontWeight="700"
+                    fill="#FFE082"
+                    stroke="#361B0A"
+                    strokeWidth="2"
+                  >
+                    BACKYARD
+                  </text>
+
+                  <text
+                    x="180"
+                    y="100"
+                    textAnchor="middle"
+                    fontFamily="Silkscreen, monospace"
+                    fontSize="34"
+                    fontWeight="700"
+                    fill="#1A3310"
+                    transform="translate(3,3)"
+                  >
+                    SNAKE
+                  </text>
+                  <text
+                    x="180"
+                    y="100"
+                    textAnchor="middle"
+                    fontFamily="Silkscreen, monospace"
+                    fontSize="34"
+                    fontWeight="700"
+                    fill="#8CE04B"
+                    stroke="#261408"
+                    strokeWidth="2"
+                  >
+                    SNAKE
+                  </text>
+                </svg>
+
+                {/* Primary CTA + Quick Map Preview Trail */}
+                <button
+                  type="button"
+                  onClick={() => engineRef.current?.startGame()}
+                  className="font-pixel cursor-pointer whitespace-nowrap rounded-sm border-[3px] border-[#261408] bg-[#E8A92E] px-7 py-2 text-sm font-bold text-[#261408] retro-btn-shadow transition-colors hover:bg-[#F5BC42] focus-visible:outline-2 focus-visible:outline-[#FFF6D1] sm:px-9 sm:py-2.5 sm:text-base"
+                >
+                  {hud.currentLevel > 1 ? `Play Lv ${hud.currentLevel}` : 'Start Game'}
+                </button>
+
+                {/* Compact Level Road Strip so players immediately see 6+ worlds! */}
+                <button
+                  type="button"
+                  onClick={openMap}
+                  className="flex cursor-pointer items-center gap-1 rounded-sm bg-[#2E1A0C] px-2.5 py-1.5 retro-inset transition-colors hover:bg-[#3A2211]"
+                  title="Explore all 6 worlds & Endless+ mode"
+                >
+                  {LEVEL_DEFS.map((lvl, idx) => {
+                    const unlocked = lvl.level <= hud.maxUnlockedLevel;
+                    const active = lvl.level === hud.currentLevel;
+                    return (
+                      <div key={lvl.level} className="flex items-center gap-1">
+                        <span
+                          className={`flex h-6 w-6 items-center justify-center rounded-[2px] border text-[10px] font-pixel ${
+                            active
+                              ? 'border-[#FFE082] bg-[#5E381B] text-[#FFE082]'
+                              : unlocked
+                                ? 'border-[#6E4726] bg-[#3E2411] text-[#FFF3D6]'
+                                : 'border-[#332215] bg-[#21150C] text-[#7D6854]'
+                          }`}
+                        >
+                          {unlocked ? lvl.level : <Lock className="h-3 w-3" />}
+                        </span>
+                        {idx < LEVEL_DEFS.length - 1 && (
+                          <span className="h-[2px] w-1.5 bg-[#6E4B2D] sm:w-2.5" aria-hidden="true" />
+                        )}
+                      </div>
+                    );
+                  })}
+                  <span className="h-[2px] w-1.5 bg-[#6E4B2D] sm:w-2.5" aria-hidden="true" />
+                  <span className="font-pixel text-[11px] text-[#B99BFF]">∞</span>
+                </button>
+
+                {/* Speed & Wall Mode toggles */}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="flex items-center gap-1 rounded-sm bg-[#2E1A0C] p-1 retro-inset">
+                    {DIFFICULTY_LIST.map((diff) => {
+                      const active = hud.difficulty === diff;
+                      return (
+                        <button
+                          key={diff}
+                          type="button"
+                          onClick={() => engineRef.current?.setDifficulty(diff)}
+                          className={`font-retro cursor-pointer whitespace-nowrap rounded-[2px] px-2.5 py-0.5 text-base leading-tight transition-colors ${
+                            active
+                              ? 'bg-[#8C4B20] text-[#FFF6DE]'
+                              : 'text-[#C9A882] hover:text-[#FFF2D4]'
+                          }`}
+                        >
+                          {DIFFICULTY_CONFIGS[diff].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-1 rounded-sm bg-[#2E1A0C] p-1 retro-inset">
+                    {WALL_MODES.map((m) => {
+                      const active = hud.wallMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => engineRef.current?.setWallMode(m.id)}
+                          className={`font-retro cursor-pointer whitespace-nowrap rounded-[2px] px-2.5 py-0.5 text-base leading-tight transition-colors ${
+                            active
+                              ? 'bg-[#4E8F2E] text-[#FFF6DE]'
+                              : 'text-[#C9A882] hover:text-[#FFF2D4]'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Flat control hint line */}
+              <div className="rounded-[2px] bg-[#261408]/88 px-3 py-1 font-retro text-base leading-none text-[#F2E2C2] sm:text-lg">
+                Arrows / WASD Move · Space Pause · M Mute · 6 Worlds + Endless+
+              </div>
+            </div>
+          )}
+
+          {/* PAUSE OVERLAY */}
+          {hud.state === 'PAUSED' && !mapOpen && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#121C0D]/60 p-4">
+              <div
+                className="flex w-full max-w-[300px] flex-col items-center gap-3.5 rounded-[4px] p-6 retro-panel-border"
+                style={{ backgroundColor: hud.frameBg }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Game paused"
+              >
+                <div className="text-center">
+                  <h2 className="font-pixel text-xl text-[#FFE082]">Paused</h2>
+                  <p className="font-retro mt-0.5 text-lg text-[#E8CFA8]">
+                    Lv {hud.currentLevel} · {hud.levelName}
+                  </p>
+                </div>
+
+                <div className="flex w-full flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.resumeGame()}
+                    className="font-pixel w-full cursor-pointer whitespace-nowrap rounded-sm border-[3px] border-[#261408] bg-[#E8A92E] px-4 py-2.5 text-sm text-[#261408] retro-btn-shadow hover:bg-[#F5BC42]"
+                  >
+                    Resume
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openMap}
+                    className="font-pixel flex w-full cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border-[3px] border-[#261408] bg-[#4E8F2E] px-4 py-2 text-xs text-[#FFF3D6] retro-btn-shadow hover:bg-[#5BA637]"
+                  >
+                    <Map className="h-3.5 w-3.5" />
+                    World Map
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.startGame(hud.currentLevel)}
+                    className="font-pixel w-full cursor-pointer whitespace-nowrap rounded-sm border-[3px] border-[#261408] bg-[#784823] px-4 py-2 text-xs text-[#FFF3D6] retro-btn-shadow hover:bg-[#8C552B]"
+                  >
+                    Restart Lv {hud.currentLevel}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.returnToTitle()}
+                    className="font-retro w-full cursor-pointer whitespace-nowrap rounded-sm py-1 text-xl text-[#E8CFA8] hover:text-[#FFFFFF]"
+                  >
+                    Back to Title
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 border-t border-[#FFFFFF]/15 pt-3">
+                  <span className="font-retro text-lg text-[#E0C39A]">Mode:</span>
+                  <div className="flex items-center gap-1 rounded-sm bg-[#2E1A0C] p-1 retro-inset">
+                    {WALL_MODES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => engineRef.current?.setWallMode(m.id)}
+                        className={`font-retro cursor-pointer whitespace-nowrap rounded-[2px] px-2.5 py-0.5 text-base leading-none ${
+                          hud.wallMode === m.id
+                            ? 'bg-[#4E8F2E] text-[#FFF6DE]'
+                            : 'text-[#C9A882] hover:text-[#FFF2D4]'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* GAME OVER MODAL */}
+          {hud.state === 'GAME_OVER' && !mapOpen && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#0D140A]/65 p-4">
+              <div
+                className="flex w-full max-w-[360px] flex-col items-center gap-3 rounded-[4px] p-5 retro-panel-border sm:p-6"
+                style={{ backgroundColor: hud.frameBg }}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Game over"
+              >
+                <div className="text-center">
+                  <h2 className="font-pixel text-xl text-[#FF8A75]">Game Over</h2>
+                  <p className="font-retro mt-0.5 text-lg text-[#E8CFA8]">
+                    {hud.gameOverReason === 'WALL'
+                      ? `Bumped the ${hud.wallName} on Lv ${hud.currentLevel}`
+                      : `Tangled into yourself on Lv ${hud.currentLevel}`}
+                  </p>
+                </div>
+
+                {/* Stats grid */}
+                <div className="grid w-full grid-cols-3 gap-2 rounded-sm bg-[#2B190C] p-2.5 text-center retro-inset">
+                  <div>
+                    <div className="font-retro text-base leading-none text-[#CFAF85]">Score</div>
+                    <div className="font-pixel mt-1 text-base leading-none text-[#FFF6DE] tabular-nums">
+                      {hud.score}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-retro text-base leading-none text-[#CFAF85]">Best</div>
+                    <div className="font-pixel mt-1 text-base leading-none text-[#FFD966] tabular-nums">
+                      {hud.highScore}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-retro text-base leading-none text-[#CFAF85]">Level</div>
+                    <div
+                      className="font-pixel mt-1 text-base leading-none tabular-nums"
+                      style={{ color: hud.accentColor }}
+                    >
+                      {hud.currentLevel}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Motivational progress bar to next world */}
+                <div className="w-full rounded-sm bg-[#2B190C] px-3 py-2 retro-inset">
+                  <div className="flex items-center justify-between font-retro text-base leading-none text-[#E8CFA8]">
+                    <span>Next: {hud.nextLevelName}</span>
+                    <span className="text-[#FFE082] tabular-nums">
+                      {ptsToNext} pts away
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-[1px] bg-[#1A0E06]">
+                    <div
+                      className="h-full"
+                      style={{
+                        width: `${levelProgressPct}%`,
+                        backgroundColor: hud.accentColor,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {hud.isNewHighScore && (
+                  <p className="font-pixel text-xs text-[#FFE082]">New Best Score</p>
+                )}
+
+                {eatenEntries.length > 0 && (
+                  <div className="flex w-full flex-wrap items-center justify-center gap-2.5 rounded-sm bg-[#2B190C] px-3 py-2 retro-inset">
+                    {eatenEntries.map(({ def, count }) => (
+                      <div key={def.id} className="flex items-center gap-1" title={def.label}>
+                        {itemIcons[def.id] && (
+                          <img
+                            src={itemIcons[def.id]}
+                            alt={def.label}
+                            className="pixelated h-5 w-5"
+                          />
+                        )}
+                        <span className="font-retro text-lg leading-none text-[#FFF2D4] tabular-nums">
+                          {count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex w-full flex-col gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.startGame(hud.currentLevel)}
+                    className="font-pixel flex w-full cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-sm border-[3px] border-[#261408] bg-[#E8A92E] px-4 py-2.5 text-sm text-[#261408] retro-btn-shadow hover:bg-[#F5BC42]"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    {hud.currentLevel > 1 ? `Retry Lv ${hud.currentLevel}` : 'Play Again'}
+                  </button>
+                  <div className="flex items-center justify-center gap-4">
+                    {hud.currentLevel > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => engineRef.current?.startGame(1)}
+                        className="font-retro cursor-pointer whitespace-nowrap text-lg text-[#E8CFA8] hover:text-[#FFFFFF]"
+                      >
+                        Start Lv 1
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openMap}
+                      className="font-retro cursor-pointer whitespace-nowrap text-lg text-[#E8CFA8] hover:text-[#FFFFFF]"
+                    >
+                      World Map
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => engineRef.current?.returnToTitle()}
+                      className="font-retro cursor-pointer whitespace-nowrap text-lg text-[#E8CFA8] hover:text-[#FFFFFF]"
+                    >
+                      Title
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* WORLD MAP MODAL */}
+          {mapOpen && (
+            <WorldMapModal
+              currentLevel={hud.currentLevel}
+              maxUnlockedLevel={hud.maxUnlockedLevel}
+              highScore={hud.highScore}
+              itemIcons={itemIcons}
+              onClose={() => setMapOpen(false)}
+              onSelectLevel={handleSelectPreview}
+              onPlayLevel={handlePlayFromMap}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Compact Touch D-Pad (mobile / narrow viewports during active play) */}
+      {hud.state === 'PLAYING' && !mapOpen && (
+        <div
+          className="mt-3 grid grid-cols-3 grid-rows-3 gap-1.5 md:hidden"
+          aria-label="Direction controls"
+        >
+          <div />
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleDir('UP');
+            }}
+            aria-label="Move up"
+            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <ArrowUp className="h-5 w-5" />
+          </button>
+          <div />
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleDir('LEFT');
+            }}
+            aria-label="Move left"
+            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleDir('DOWN');
+            }}
+            aria-label="Move down"
+            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <ArrowDown className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleDir('RIGHT');
+            }}
+            aria-label="Move right"
+            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <ArrowRight className="h-5 w-5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

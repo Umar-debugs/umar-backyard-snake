@@ -1,0 +1,6 @@
+{
+  "name": "Backyard Snake",
+  "description": "A retro pixel-art snake game set on a sunlit backyard lawn where a brown snake eats colorful fruits and shifts color with every bite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

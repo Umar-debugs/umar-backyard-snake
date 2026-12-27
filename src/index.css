@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@theme {
+  --font-pixel: "Silkscreen", monospace;
+  --font-retro: "VT323", monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: #2f5420;
+  color: #f7f3e3;
+  font-family: "VT323", monospace;
+  -webkit-font-smoothing: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.retro-shadow {
+  box-shadow: 0 4px 0 #26170b, 0 8px 20px rgba(15, 28, 10, 0.45);
+}
+
+.retro-btn-shadow {
+  box-shadow: 0 4px 0 #2c190a;
+}
+
+.retro-btn-shadow:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #2c190a;
+}
+
+.retro-panel-border {
+  border: 3px solid #3c2412;
+  box-shadow: inset 0 2px 0 #8a5b32, inset 0 -3px 0 #402613, 0 6px 0 rgba(20, 36, 14, 0.55);
+}
+
+.retro-inset {
+  border: 2px solid #361f0e;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
