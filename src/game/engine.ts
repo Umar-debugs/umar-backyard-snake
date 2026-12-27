@@ -80,8 +80,6 @@ const OPPOSITE: Record<Direction, Direction> = {
   RIGHT: 'LEFT',
 };
 
-const CORNER_GRACE_SECONDS = 0.13; // Forgiving wall/corner turn window!
-
 export class SnakeGameEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -111,11 +109,9 @@ export class SnakeGameEngine {
   private snake: SnakeSegment[] = [];
   private direction: Direction = 'RIGHT';
   private inputQueue: Direction[] = [];
-  private lastInputTime = 0;
-  private lastInputDir: Direction | null = null;
   private growPending = 0;
 
-  // Forgiving corner-turn grace timer when pressing against a solid wall
+  // Kept minimal so game stays crisp like the original version
   private wallGraceActive = false;
   private wallGraceTimer = 0;
 
@@ -416,7 +412,6 @@ export class SnakeGameEngine {
     this.colorWaves = [];
     this.direction = 'RIGHT';
     this.inputQueue = [];
-    this.lastInputDir = null;
     this.wallGraceActive = false;
     this.wallGraceTimer = 0;
     this.growPending = 0;
@@ -534,47 +529,27 @@ export class SnakeGameEngine {
   }
 
   /**
-   * Calmer, less twitchy corner turn buffering:
-   * - Keeps a single clean buffered turn (no runaway double-turn whips).
-   * - Applies a brief 45ms repeat debounce.
-   * - Supports instant rescue turns during the forgiving wall-grace window!
+   * Restores crisp original 2-turn input buffer so rapid turns feel snappy and exact.
    */
   public queueDirection(dir: Direction): void {
     if (this.state !== 'PLAYING') return;
     this.audio.unlock();
-
-    const now = performance.now();
-    if (dir === this.lastInputDir && now - this.lastInputTime < 45) {
-      return;
+    const lastPlanned =
+      this.inputQueue.length > 0 ? this.inputQueue[this.inputQueue.length - 1] : this.direction;
+    if (dir === lastPlanned || dir === OPPOSITE[lastPlanned]) return;
+    if (this.inputQueue.length >= 2) {
+      this.inputQueue[1] = dir;
+    } else {
+      this.inputQueue.push(dir);
     }
-
-    // If currently in wall corner grace, accept any valid perpendicular turn immediately!
-    if (this.wallGraceActive && dir !== this.direction && dir !== OPPOSITE[this.direction]) {
-      this.direction = dir;
-      this.inputQueue = [];
-      this.wallGraceActive = false;
-      this.wallGraceTimer = 0;
-      this.stepAccum = 0;
-      this.lastInputDir = dir;
-      this.lastInputTime = now;
-      this.audio.playCornerSave();
-      this.stepSimulation();
-      return;
-    }
-
-    if (dir === this.direction || dir === OPPOSITE[this.direction]) return;
-
-    this.inputQueue = [dir];
-    this.lastInputDir = dir;
-    this.lastInputTime = now;
   }
 
   private getCurrentSpeed(): number {
-    if (this.state === 'TITLE_MENU') return 5.2;
+    if (this.state === 'TITLE_MENU') return 6.2;
     const cfg = DIFFICULTY_CONFIGS[this.difficulty];
     return Math.min(
       cfg.maxSpeed + this.levelDef.speedBonus * 0.55,
-      cfg.baseSpeed + this.levelDef.speedBonus * 0.65 + this.fruitsEaten * cfg.rampPerFruit,
+      cfg.baseSpeed + this.levelDef.speedBonus * 0.55 + this.fruitsEaten * cfg.rampPerFruit,
     );
   }
 
@@ -736,20 +711,12 @@ export class SnakeGameEngine {
     let nx = head.x + vec.x;
     let ny = head.y + vec.y;
 
-    // Wall collision check with forgiving corner-turn grace period!
+    // Wall collision check (crisp classic original behavior)
     if (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS) {
       if (this.wallMode === 'WRAP' || this.state === 'TITLE_MENU') {
         nx = (nx + GRID_COLS) % GRID_COLS;
         ny = (ny + GRID_ROWS) % GRID_ROWS;
       } else {
-        // Give player 130ms to turn around the corner cleanly instead of harsh instant death
-        if (!this.wallGraceActive) {
-          this.wallGraceActive = true;
-          this.wallGraceTimer = CORNER_GRACE_SECONDS;
-          this.shakeTime = 0.05;
-          this.shakeMag = 0.9;
-          return true;
-        }
         this.triggerGameOver('WALL');
         return false;
       }
@@ -1125,106 +1092,118 @@ export class SnakeGameEngine {
     ctx.drawImage(sprite, drawX, drawY);
   }
 
+  private drawOrthoBar(
+    ctx: CanvasRenderingContext2D,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    thickness: number,
+    color: string,
+  ): void {
+    const half = thickness / 2;
+    const x1 = Math.round(Math.min(ax, bx) - half);
+    const y1 = Math.round(Math.min(ay, by) - half);
+    const x2 = Math.round(Math.max(ax, bx) + half);
+    const y2 = Math.round(Math.max(ay, by) + half);
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, y1, Math.max(thickness, x2 - x1), Math.max(thickness, y2 - y1));
+  }
+
   private renderSnake(ctx: CanvasRenderingContext2D, alpha: number): void {
+    const toPx = (gx: number, gy: number): Point => ({
+      x: (gx + 1.5) * TILE_PX,
+      y: (gy + 1.5) * TILE_PX,
+    });
+
+    // Each segment slides strictly along its straight axis from prev -> curr
     const pts = this.snake.map((seg) => this.getInterpPoint(seg, alpha));
-    const pixelPts = pts.map((p) => ({
-      x: (p.x + 1.5) * TILE_PX,
-      y: (p.y + 1.5) * TILE_PX,
-    }));
+    const pixelPts = pts.map((p) => toPx(p.x, p.y));
 
-    ctx.fillStyle = this.levelDef.shadowColor;
-    for (let i = pixelPts.length - 1; i >= 0; i--) {
-      const p = pixelPts[i];
-      const radius = i === 0 ? 6.2 : i === pixelPts.length - 1 ? 4.2 : 5.4;
-      ctx.fillRect(Math.round(p.x - radius), Math.round(p.y + 2), Math.round(radius * 2), 5);
-    }
+    // Helper: emits strictly straight 90-degree orthogonal sub-segments between seg[i] and seg[i-1]
+    // pivoting through exact grid cell center (seg[i].x, seg[i].y) so corners NEVER bulge or cut diagonally!
+    const drawAllLinks = (thickness: number, yOffset: number, getColor: (i: number) => string) => {
+      for (let i = this.snake.length - 1; i >= 1; i--) {
+        const seg = this.snake[i];
+        const prevSeg = this.snake[i - 1];
+        const color = getColor(i);
 
-    for (let i = pixelPts.length - 1; i >= 1; i--) {
+        // Skip wrap-around jumps across opposite borders
+        const samePivot = seg.x === prevSeg.prevX && seg.y === prevSeg.prevY;
+        const pCurr = pixelPts[i];
+        const pPrev = pixelPts[i - 1];
+        const pivot = toPx(seg.x, seg.y);
+
+        const validFirst =
+          Math.abs(seg.x - seg.prevX) <= 1 && Math.abs(seg.y - seg.prevY) <= 1;
+        const validSecond =
+          samePivot && Math.abs(prevSeg.x - prevSeg.prevX) <= 1 && Math.abs(prevSeg.y - prevSeg.prevY) <= 1;
+
+        if (validFirst) {
+          this.drawOrthoBar(ctx, pCurr.x, pCurr.y + yOffset, pivot.x, pivot.y + yOffset, thickness, color);
+        }
+        if (validSecond) {
+          this.drawOrthoBar(ctx, pivot.x, pivot.y + yOffset, pPrev.x, pPrev.y + yOffset, thickness, color);
+        }
+      }
+    };
+
+    // 1. Grounded contact shadow strictly following the straight snake path
+    drawAllLinks(11, 3, () => this.levelDef.shadowColor);
+    this.drawOrthoBar(
+      ctx,
+      pixelPts[0].x,
+      pixelPts[0].y + 3,
+      pixelPts[0].x,
+      pixelPts[0].y + 3,
+      12,
+      this.levelDef.shadowColor,
+    );
+
+    // 2. Crisp dark outer outline pass (100% orthogonal straight bars + neat square 90° corners)
+    drawAllLinks(11, 0, (i) => this.snake[i].palette.outline);
+
+    // 3. Lower dark contour fill pass
+    drawAllLinks(9, 0, (i) =>
+      this.biteFlashTimer > 0 && i <= 2 ? '#FFF8DB' : this.snake[i].palette.dark,
+    );
+
+    // 4. Main vibrant body fill pass (shifted 1px up inside contour for retro 3D bevel)
+    drawAllLinks(7, -1, (i) =>
+      this.biteFlashTimer > 0 && i <= 2 ? '#FFFFFF' : this.snake[i].palette.base,
+    );
+
+    // 5. Crisp pixel scale highlight dot centered cleanly on every body tile (no messy sliding smears!)
+    for (let i = this.snake.length - 1; i >= 1; i--) {
+      if (this.biteFlashTimer > 0 && i <= 2) continue;
       const p = pixelPts[i];
-      const prev = pixelPts[i - 1];
       const pal = this.snake[i].palette;
-      const w = i === pixelPts.length - 1 ? 9 : 11;
-      const half = w / 2;
+      const isTail = i === this.snake.length - 1;
 
-      ctx.fillStyle = pal.outline;
-      ctx.fillRect(Math.round(p.x - half), Math.round(p.y - half), w, w);
-
-      if (Math.abs(prev.x - p.x) <= TILE_PX * 1.4 && Math.abs(prev.y - p.y) <= TILE_PX * 1.4) {
-        const minX = Math.min(prev.x, p.x);
-        const minY = Math.min(prev.y, p.y);
-        ctx.fillRect(
-          Math.round(minX - half),
-          Math.round(minY - half),
-          Math.round(Math.abs(prev.x - p.x) + w),
-          Math.round(Math.abs(prev.y - p.y) + w),
-        );
-      }
-    }
-
-    for (let i = pixelPts.length - 1; i >= 1; i--) {
-      const p = pixelPts[i];
-      const prev = pixelPts[i - 1];
-      const flash = this.biteFlashTimer > 0 && i <= 2;
-      const pal = this.snake[i].palette;
-      const innerW = i === pixelPts.length - 1 ? 7 : 9;
-      const innerHalf = innerW / 2;
-
-      if (Math.abs(prev.x - p.x) <= TILE_PX * 1.4 && Math.abs(prev.y - p.y) <= TILE_PX * 1.4) {
-        const minX = Math.min(prev.x, p.x);
-        const minY = Math.min(prev.y, p.y);
-        ctx.fillStyle = flash ? '#FFF8DB' : pal.dark;
-        ctx.fillRect(
-          Math.round(minX - innerHalf),
-          Math.round(minY - innerHalf),
-          Math.round(Math.abs(prev.x - p.x) + innerW),
-          Math.round(Math.abs(prev.y - p.y) + innerW),
-        );
-        ctx.fillStyle = flash ? '#FFFFFF' : pal.base;
-        ctx.fillRect(
-          Math.round(minX - innerHalf + 1),
-          Math.round(minY - innerHalf + 1),
-          Math.round(Math.abs(prev.x - p.x) + innerW - 2),
-          Math.round(Math.abs(prev.y - p.y) + innerW - 3),
-        );
-      }
-
-      ctx.fillStyle = flash ? '#FFF8DB' : pal.dark;
-      ctx.fillRect(Math.round(p.x - innerHalf), Math.round(p.y - innerHalf), innerW, innerW);
-      ctx.fillStyle = flash ? '#FFFFFF' : pal.base;
-      ctx.fillRect(
-        Math.round(p.x - innerHalf + 1),
-        Math.round(p.y - innerHalf + 1),
-        innerW - 2,
-        innerW - 3,
-      );
-
-      if (!flash && i !== pixelPts.length - 1) {
-        ctx.fillStyle = pal.belly;
-        ctx.fillRect(Math.round(p.x - 2), Math.round(p.y + innerHalf - 2), 4, 1);
-      }
-      if (!flash) {
+      if (!isTail) {
+        // Gentle top ridge highlight spot
         ctx.fillStyle = i % 2 === 0 ? pal.light : pal.spot;
-        ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - innerHalf + 2), 3, 2);
+        ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 3), 2, 2);
       }
     }
 
+    // 6. Directional pixel head (snapped cleanly on straight axis)
     const headPt = pixelPts[0];
     const hPal = this.snake[0].palette;
-    const isFlash = this.biteFlashTimer > 0 || (this.wallGraceActive && Math.floor(this.elapsed * 20) % 2 === 0);
+    const isFlash = this.biteFlashTimer > 0;
 
     const nearFruit = this.fruits.some(
       (f) => Math.abs(f.x - this.snake[0].x) + Math.abs(f.y - this.snake[0].y) <= 2,
     );
     const showTongue =
       this.state !== 'GAME_OVER' &&
-      !this.wallGraceActive &&
       (nearFruit
         ? Math.sin(this.tongueTimer * 22) > 0.1
         : Math.sin(this.tongueTimer * 2.8) > 0.92);
 
     if (showTongue) this.renderTongue(ctx, headPt.x, headPt.y, this.direction);
 
-    const chompBoost = this.chompTimer > 0 ? Math.sin((this.chompTimer / 0.16) * Math.PI) * 2.2 : 0;
+    const chompBoost = this.chompTimer > 0 ? Math.sin((this.chompTimer / 0.16) * Math.PI) * 2.0 : 0;
     const hw = Math.round(13 + chompBoost);
     const hh = Math.round(13 + (this.chompTimer > 0 ? chompBoost * 0.6 : 0));
     const hx = Math.round(headPt.x - hw / 2);
@@ -1488,8 +1467,8 @@ export class SnakeGameEngine {
     const dx = e.changedTouches[0].clientX - this.touchStart.x;
     const dy = e.changedTouches[0].clientY - this.touchStart.y;
     this.touchStart = null;
-    // Increased swipe deadzone (34px) to reduce accidental twitch turns near corners
-    if (Math.hypot(dx, dy) < 34) return;
+    // Restored original 22px swipe deadzone
+    if (Math.hypot(dx, dy) < 22) return;
     if (Math.abs(dx) > Math.abs(dy)) {
       this.queueDirection(dx > 0 ? 'RIGHT' : 'LEFT');
     } else {

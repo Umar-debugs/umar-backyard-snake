@@ -169,28 +169,28 @@ export const SNAKE_BROWN_PALETTE: SnakePalette = {
   particleAlt: '#E3C099',
 };
 
-// Tuned calmer & smoother around corners than before
+// Original responsive speeds matching the first version of the game
 export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
   RELAXED: {
     id: 'RELAXED',
     label: 'Relaxed',
-    baseSpeed: 4.8,
-    maxSpeed: 8.8,
-    rampPerFruit: 0.09,
+    baseSpeed: 5.8,
+    maxSpeed: 10.5,
+    rampPerFruit: 0.14,
   },
   CLASSIC: {
     id: 'CLASSIC',
     label: 'Classic',
-    baseSpeed: 6.0,
-    maxSpeed: 10.6,
-    rampPerFruit: 0.11,
+    baseSpeed: 7.4,
+    maxSpeed: 13.5,
+    rampPerFruit: 0.18,
   },
   BRISK: {
     id: 'BRISK',
     label: 'Brisk',
-    baseSpeed: 7.6,
-    maxSpeed: 12.6,
-    rampPerFruit: 0.14,
+    baseSpeed: 9.4,
+    maxSpeed: 16.0,
+    rampPerFruit: 0.22,
   },
 };
 
