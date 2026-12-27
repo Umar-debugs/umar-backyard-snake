@@ -22,13 +22,13 @@ export function WorldMapModal({
 }: WorldMapModalProps) {
   return (
     <div
-      className="absolute inset-0 z-40 flex items-center justify-center bg-[#0D140A]/75 p-3 sm:p-5"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0D140A]/82 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 md:absolute md:inset-0"
       role="dialog"
       aria-modal="true"
       aria-label="World map and levels"
     >
       <div
-        className="flex max-h-full w-full max-w-[660px] flex-col overflow-hidden rounded-[4px] bg-[#4D2D16] retro-panel-border"
+        className="flex max-h-[90dvh] w-full max-w-[660px] flex-col overflow-hidden rounded-[4px] bg-[#4D2D16] retro-panel-border md:max-h-full"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b-2 border-[#331B0B] bg-[#3B210E] px-4 py-2.5 sm:px-5">

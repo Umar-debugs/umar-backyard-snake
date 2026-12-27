@@ -3,6 +3,10 @@ const MUTE_KEY = 'backyard_snake_muted_v1';
 export class RetroAudio {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
+  private audioUnlocked: boolean = false;
+  private speechUnlocked: boolean = false;
+  private speechTimer: number | null = null;
+  private speechToken: number = 0;
 
   constructor() {
     try {
@@ -29,6 +33,11 @@ export class RetroAudio {
   }
 
   public stopSpeech(): void {
+    this.speechToken++;
+    if (this.speechTimer !== null) {
+      window.clearTimeout(this.speechTimer);
+      this.speechTimer = null;
+    }
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -39,24 +48,117 @@ export class RetroAudio {
   }
 
   /**
+   * Unlocks Web Audio AND Web SpeechSynthesis on iOS Safari / mobile browsers.
+   * Must be called inside a synchronous user gesture (tap / click / keydown).
+   */
+  public unlock(): void {
+    if (this.muted || typeof window === 'undefined') return;
+
+    try {
+      if (!this.ctx) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+
+      if (this.ctx) {
+        const state = this.ctx.state as string;
+        if (state === 'suspended' || state === 'interrupted') {
+          this.ctx.resume().catch(() => {});
+        }
+        // Classic iOS Safari hardware unlock: play a silent 1-sample buffer inside gesture
+        if (!this.audioUnlocked) {
+          const buf = this.ctx.createBuffer(1, 1, 22050);
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(this.ctx.destination);
+          src.start(0);
+          this.audioUnlocked = true;
+        }
+      }
+    } catch {
+      // Ignore Web Audio errors on restricted devices
+    }
+
+    // Unlock SpeechSynthesis synchronously on iOS Safari using a silent warm-up utterance
+    if (!this.speechUnlocked && 'speechSynthesis' in window) {
+      try {
+        const synth = window.speechSynthesis;
+        synth.getVoices();
+        const warmup = new SpeechSynthesisUtterance(' ');
+        warmup.lang = 'en-US';
+        warmup.volume = 0;
+        warmup.rate = 2;
+        synth.speak(warmup);
+        this.speechUnlocked = true;
+      } catch {
+        // Ignore speech unlock errors
+      }
+    }
+  }
+
+  private ensureRunning(): boolean {
+    if (this.muted || !this.ctx) return false;
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      this.ctx.resume().catch(() => {});
+      return false;
+    }
+    return state === 'running';
+  }
+
+  /**
    * Speaks the name of the collectible that was just eaten (e.g., "Banana!").
+   * Uses a short delay after cancel() because iOS Safari drops synchronous cancel+speak calls.
    */
   public speakItem(label: string): void {
     if (this.muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       const synth = window.speechSynthesis;
-      synth.cancel();
-      const utter = new SpeechSynthesisUtterance(label);
-      utter.lang = 'en-US';
-      utter.rate = 1.15;
-      utter.pitch = 1.18;
-      utter.volume = 0.95;
+      if (synth.paused) {
+        synth.resume();
+      }
 
-      const voices = synth.getVoices();
-      const english = voices.find((v) => v.lang.startsWith('en') && v.localService) || voices.find((v) => v.lang.startsWith('en'));
-      if (english) utter.voice = english;
+      if (this.speechTimer !== null) {
+        window.clearTimeout(this.speechTimer);
+        this.speechTimer = null;
+      }
 
-      synth.speak(utter);
+      const token = ++this.speechToken;
+      const runSpeak = () => {
+        if (this.muted || token !== this.speechToken) return;
+        try {
+          if (synth.paused) synth.resume();
+          const utter = new SpeechSynthesisUtterance(label);
+          utter.lang = 'en-US';
+          utter.rate = 1.15;
+          utter.pitch = 1.18;
+          utter.volume = 1.0;
+
+          const voices = synth.getVoices();
+          const english =
+            voices.find((v) => v.lang.startsWith('en') && v.localService) ||
+            voices.find((v) => v.lang.startsWith('en'));
+          if (english) utter.voice = english;
+
+          synth.speak(utter);
+        } catch {
+          // Ignore speech errors on restricted browsers
+        }
+      };
+
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        this.speechTimer = window.setTimeout(() => {
+          this.speechTimer = null;
+          runSpeak();
+        }, 55);
+      } else {
+        runSpeak();
+      }
     } catch {
       // Ignore speech synthesis errors on restricted browsers
     }
@@ -71,18 +173,6 @@ export class RetroAudio {
     return this.muted;
   }
 
-  public unlock(): void {
-    if (this.muted) return;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-  }
-
   private tone(
     type: OscillatorType,
     freqStart: number,
@@ -91,7 +181,7 @@ export class RetroAudio {
     gainPeak: number,
     delay = 0,
   ): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ensureRunning() || !this.ctx) return;
     const now = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -107,11 +197,11 @@ export class RetroAudio {
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + duration + 0.015);
+    osc.stop(now + duration + 0.02);
   }
 
   private noiseBurst(duration: number, gainPeak: number, filterHz: number, delay = 0): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ensureRunning() || !this.ctx) return;
     const sampleRate = this.ctx.sampleRate;
     const frameCount = Math.max(1, Math.floor(sampleRate * duration));
     const buffer = this.ctx.createBuffer(1, frameCount, sampleRate);
@@ -138,7 +228,7 @@ export class RetroAudio {
   }
 
   private bandClap(delay: number, gainPeak: number, centerHz: number): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ensureRunning() || !this.ctx) return;
     const sampleRate = this.ctx.sampleRate;
     const duration = 0.045;
     const frameCount = Math.max(1, Math.floor(sampleRate * duration));
@@ -168,55 +258,55 @@ export class RetroAudio {
   }
 
   public playTurn(): void {
-    this.tone('triangle', 260, 190, 0.032, 0.035);
+    this.tone('triangle', 260, 190, 0.032, 0.045);
   }
 
   public playEat(pitchHz: number, isBonus: boolean): void {
-    // Soft crisp chomp so the spoken item name stays clear
-    this.noiseBurst(0.032, 0.045, 1050);
-    this.tone('square', pitchHz * 0.75, pitchHz, 0.05, 0.04, 0);
-    this.tone('square', pitchHz, pitchHz * 1.25, 0.055, 0.035, 0.045);
+    // Crisp, clearly audible chiptune chomp even on small phone speakers
+    this.noiseBurst(0.04, 0.1, 1200);
+    this.tone('square', pitchHz * 0.75, pitchHz, 0.06, 0.09, 0);
+    this.tone('square', pitchHz, pitchHz * 1.25, 0.065, 0.08, 0.05);
     if (isBonus) {
-      this.tone('triangle', pitchHz * 1.5, pitchHz * 2, 0.09, 0.04, 0.09);
+      this.tone('triangle', pitchHz * 1.5, pitchHz * 2, 0.11, 0.095, 0.095);
     }
   }
 
   public playMilestone(): void {
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      this.tone('square', n, n, 0.06, 0.03, 0.12 + idx * 0.05);
+      this.tone('square', n, n, 0.065, 0.06, 0.12 + idx * 0.05);
     });
   }
 
   public playBonusSpawn(): void {
-    this.tone('triangle', 740, 987.77, 0.06, 0.045, 0);
-    this.tone('triangle', 987.77, 1318.5, 0.08, 0.045, 0.055);
+    this.tone('triangle', 740, 987.77, 0.065, 0.08, 0);
+    this.tone('triangle', 987.77, 1318.5, 0.09, 0.08, 0.055);
   }
 
   public playBonusExpire(): void {
-    this.tone('triangle', 440, 260, 0.08, 0.03);
+    this.tone('triangle', 440, 260, 0.085, 0.055);
   }
 
   public playStart(): void {
     this.unlock();
-    this.tone('square', 330, 330, 0.06, 0.055, 0);
-    this.tone('square', 440, 440, 0.06, 0.055, 0.065);
-    this.tone('square', 659.25, 659.25, 0.12, 0.06, 0.13);
+    this.tone('square', 330, 330, 0.065, 0.09, 0);
+    this.tone('square', 440, 440, 0.065, 0.09, 0.065);
+    this.tone('square', 659.25, 659.25, 0.13, 0.1, 0.13);
   }
 
   public playPause(): void {
     this.stopSpeech();
-    this.tone('square', 440, 330, 0.06, 0.04, 0);
+    this.tone('square', 440, 330, 0.065, 0.07, 0);
   }
 
   public playUiClick(): void {
-    this.tone('square', 520, 620, 0.035, 0.035, 0);
+    this.tone('square', 520, 620, 0.038, 0.065, 0);
   }
 
   public playGameOver(): void {
     this.stopSpeech();
-    this.noiseBurst(0.12, 0.1, 480, 0);
-    this.tone('sawtooth', 260, 90, 0.22, 0.075, 0);
+    this.noiseBurst(0.13, 0.15, 520, 0);
+    this.tone('sawtooth', 260, 90, 0.24, 0.11, 0);
     this.playCrowdBoo();
   }
 
@@ -224,12 +314,12 @@ export class RetroAudio {
    * Layered playful stadium crowd "BOOOOO!" sound when failing before clearing a level.
    */
   public playCrowdBoo(): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this.ensureRunning() || !this.ctx) return;
     const voices = [
-      { start: 195, end: 138, delay: 0.14, dur: 0.95, vol: 0.045 },
-      { start: 162, end: 112, delay: 0.18, dur: 1.05, vol: 0.042 },
-      { start: 232, end: 164, delay: 0.22, dur: 0.92, vol: 0.035 },
-      { start: 140, end: 98, delay: 0.26, dur: 1.1, vol: 0.04 },
+      { start: 195, end: 138, delay: 0.14, dur: 0.95, vol: 0.08 },
+      { start: 162, end: 112, delay: 0.18, dur: 1.05, vol: 0.075 },
+      { start: 232, end: 164, delay: 0.22, dur: 0.92, vol: 0.065 },
+      { start: 140, end: 98, delay: 0.26, dur: 1.1, vol: 0.07 },
     ];
     for (const v of voices) {
       const now = this.ctx.currentTime + v.delay;
@@ -238,7 +328,6 @@ export class RetroAudio {
       osc.frequency.setValueAtTime(v.start, now);
       osc.frequency.exponentialRampToValueAtTime(v.end, now + v.dur);
 
-      // Low-pass formant shaping for an authentic "ooo" vowel quality
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.frequency.setValueAtTime(460, now);
@@ -263,14 +352,12 @@ export class RetroAudio {
    * Layered retro crowd applause (dozens of staggered filtered hand-claps!)
    */
   public playCrowdApplause(): void {
-    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
-    // Soft background cheering swell
-    this.noiseBurst(1.4, 0.038, 1200, 0.05);
-    // 28 staggered hand-claps across ~1.65 seconds
+    if (!this.ensureRunning() || !this.ctx) return;
+    this.noiseBurst(1.4, 0.06, 1200, 0.05);
     for (let i = 0; i < 28; i++) {
       const delay = 0.04 + Math.random() * 1.55;
       const env = delay < 0.3 ? delay / 0.3 : delay > 1.25 ? (1.6 - delay) / 0.35 : 1;
-      const vol = (0.04 + Math.random() * 0.045) * Math.max(0.2, env);
+      const vol = (0.065 + Math.random() * 0.065) * Math.max(0.2, env);
       const centerHz = 950 + Math.random() * 1300;
       this.bandClap(delay, vol, centerHz);
     }
@@ -279,13 +366,13 @@ export class RetroAudio {
   public playLevelUp(): void {
     const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      this.tone('square', n, n, idx === notes.length - 1 ? 0.2 : 0.07, 0.045, idx * 0.06);
+      this.tone('square', n, n, idx === notes.length - 1 ? 0.2 : 0.075, 0.085, idx * 0.06);
     });
-    this.tone('triangle', 523.25, 1046.5, 0.24, 0.04, 0.24);
+    this.tone('triangle', 523.25, 1046.5, 0.24, 0.075, 0.24);
     this.playCrowdApplause();
   }
 
   public playCornerSave(): void {
-    this.tone('triangle', 190, 290, 0.045, 0.03);
+    this.tone('triangle', 190, 290, 0.045, 0.055);
   }
 }

@@ -17,9 +17,10 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import reelCoverUrl from './assets/images/snake_reel_cover_1798353337933.jpg';
 import { WorldMapModal } from './components/WorldMapModal';
 import { SnakeGameEngine } from './game/engine';
+
+const REEL_COVER_URL = './snake-reel-cover.jpg';
 import {
   ALL_COLLECTIBLES,
   DIFFICULTY_CONFIGS,
@@ -84,6 +85,8 @@ export default function App() {
   const [itemIcons, setItemIcons] = useState<Partial<Record<ItemSpriteKey, string>>>({});
   const [mapOpen, setMapOpen] = useState(false);
   const [reelFrame, setReelFrame] = useState(true);
+  const [coverModalOpen, setCoverModalOpen] = useState(false);
+  const [coverError, setCoverError] = useState<string | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -121,7 +124,30 @@ export default function App() {
   }, [hud.itemCounts]);
 
   const handleDir = (dir: Direction) => {
+    engineRef.current?.unlockAudio();
     engineRef.current?.queueDirection(dir);
+  };
+
+  const handleDownloadCover = async () => {
+    setCoverError(null);
+    try {
+      const res = await fetch(REEL_COVER_URL, { cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.startsWith('image/')) {
+        throw new Error('Could not fetch valid image file');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'snake-game-reel-cover.jpg';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch {
+      setCoverError('Direct download blocked here — press and hold (or right-click) the image below to save it.');
+    }
   };
 
   const openMap = () => {
@@ -154,7 +180,7 @@ export default function App() {
 
   return (
     <div
-      className="relative flex h-screen w-screen flex-col items-center justify-center overflow-hidden select-none transition-colors duration-700"
+      className="relative flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.6rem,env(safe-area-inset-bottom))] select-none transition-colors duration-700"
       style={{
         backgroundColor: hud.backdropBg,
         backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 12px, ${hud.backdropBg} 12px, ${hud.backdropBg} 24px)`,
@@ -162,7 +188,7 @@ export default function App() {
     >
       {/* Compact Reel Controls Bar (visible during Demo Tour) */}
       {isDemoTour && (
-        <div className="z-20 mb-2 flex w-full max-w-[680px] flex-wrap items-center justify-between gap-2 px-2">
+        <div className="z-20 mb-2 flex w-full max-w-[680px] flex-wrap items-center justify-center gap-1.5 px-1 sm:justify-between sm:gap-2">
           <div
             className="flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 retro-panel-border"
             style={{ backgroundColor: hud.frameBg }}
@@ -176,12 +202,12 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-center gap-1.5">
             <button
               type="button"
               onClick={() => setReelFrame((v) => !v)}
               title={reelFrame ? 'Switch to Wide View' : 'Switch to 9:16 Reel Frame'}
-              className="flex cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-retro text-base leading-none text-[#FFF3D6] retro-panel-border hover:brightness-115"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 font-retro text-base leading-none text-[#FFF3D6] retro-panel-border hover:brightness-115"
               style={{ backgroundColor: hud.frameBg }}
             >
               {reelFrame ? (
@@ -196,16 +222,19 @@ export default function App() {
                 </>
               )}
             </button>
-            <a
-              href={reelCoverUrl}
-              download="snake-game-reel-cover.jpg"
-              title="Download 9:16 Reel cover image"
-              className="flex cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-retro text-base leading-none text-[#FFE082] retro-panel-border hover:brightness-115"
+            <button
+              type="button"
+              onClick={() => {
+                setCoverError(null);
+                setCoverModalOpen(true);
+              }}
+              title="Preview & download 9:16 Reel cover image"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 font-retro text-base leading-none text-[#FFE082] retro-panel-border hover:brightness-115"
               style={{ backgroundColor: hud.frameBg }}
             >
               <Download className="h-4 w-4" />
               <span>Cover</span>
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => engineRef.current?.toggleMute()}
@@ -350,11 +379,11 @@ export default function App() {
       <div
         className={
           showReelChrome
-            ? 'relative flex aspect-[9/16] h-[min(calc(100vh-76px),calc(94vw*16/9))] flex-col items-center justify-between overflow-hidden rounded-[6px] border-4 px-3 py-5 transition-colors duration-700'
+            ? 'relative flex aspect-[9/16] h-[min(calc(100dvh-100px),calc(94vw*16/9))] flex-col items-center justify-between overflow-hidden rounded-[6px] border-4 px-3 py-4 transition-colors duration-700'
             : `flex w-full items-stretch justify-center gap-3 ${
                 hud.state === 'TITLE_MENU'
-                  ? 'max-w-[min(95vw,calc((100vh-44px)*4/3))]'
-                  : 'max-w-[min(95vw,calc((100vh-116px)*4/3))] lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]'
+                  ? 'max-w-[min(96vw,calc((100dvh-44px)*4/3))]'
+                  : 'max-w-[min(96vw,calc((100dvh-230px)*4/3))] sm:max-w-[min(96vw,calc((100dvh-170px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-116px)*4/3+216px))]'
               }`
         }
         style={
@@ -409,7 +438,7 @@ export default function App() {
         >
           <canvas
             ref={canvasRef}
-            className="pixelated block h-full w-full"
+            className="pixelated block h-full w-full touch-none"
             aria-label="Backyard Snake game board"
           />
 
@@ -467,7 +496,7 @@ export default function App() {
 
           {/* TITLE SCREEN OVERLAY */}
           {hud.state === 'TITLE_MENU' && !mapOpen && (
-            <div className="absolute inset-0 flex flex-col items-center justify-between px-3 py-3 sm:px-5 sm:py-5">
+            <div className="fixed inset-0 z-30 flex flex-col items-center justify-between overflow-y-auto px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] md:absolute md:inset-0 md:p-5">
               {/* Top corner controls */}
               <div className="flex w-full items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
@@ -684,15 +713,16 @@ export default function App() {
               </div>
 
               {/* Flat control hint line */}
-              <div className="rounded-[2px] bg-[#261408]/88 px-3 py-1 font-retro text-base leading-none text-[#F2E2C2] sm:text-lg">
-                Arrows / WASD Move · Space Pause · M Mute · 6 Worlds + Endless+
+              <div className="rounded-[2px] bg-[#261408]/88 px-3 py-1 text-center font-retro text-sm leading-tight text-[#F2E2C2] sm:text-lg">
+                <span className="md:hidden">Swipe or use D-Pad · Turn off Silent Mode for voice</span>
+                <span className="hidden md:inline">Arrows / WASD Move · Space Pause · M Mute · 6 Worlds + Endless+</span>
               </div>
             </div>
           )}
 
           {/* PAUSE OVERLAY */}
           {hud.state === 'PAUSED' && !mapOpen && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#121C0D]/60 p-4">
+            <div className="fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#121C0D]/72 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] md:absolute md:inset-0">
               <div
                 className="flex w-full max-w-[300px] flex-col items-center gap-3.5 rounded-[4px] p-6 retro-panel-border"
                 style={{ backgroundColor: hud.frameBg }}
@@ -764,7 +794,7 @@ export default function App() {
 
           {/* GAME OVER MODAL */}
           {hud.state === 'GAME_OVER' && !mapOpen && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#0D140A]/65 p-4">
+            <div className="fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#0D140A]/75 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] md:absolute md:inset-0">
               <div
                 className="flex w-full max-w-[360px] flex-col items-center gap-3 rounded-[4px] p-5 retro-panel-border sm:p-6"
                 style={{ backgroundColor: hud.frameBg }}
@@ -1067,10 +1097,69 @@ export default function App() {
         )}
       </div>
 
+      {/* Mobile / Tablet Horizontal Collectible Guide Strip (keeps guide visible on phones!) */}
+      {showRightGuide && !mapOpen && (
+        <div
+          aria-label={`Level ${hud.currentLevel} collectible guide`}
+          className="mt-2 flex w-full max-w-[680px] flex-col gap-1 rounded-[4px] px-2 py-1.5 retro-panel-border lg:hidden"
+          style={{ backgroundColor: hud.frameBg }}
+        >
+          <div className="flex items-center justify-between px-0.5 text-xs leading-none">
+            <span className="font-pixel uppercase" style={{ color: hud.accentColor }}>
+              Lv {hud.currentLevel} · {hud.levelShortName}
+            </span>
+            <span className="font-retro text-sm text-[#E8CFA8]">{hud.levelTheme}</span>
+          </div>
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {currentLevelItems.map((item) => {
+              const isLastEaten = hud.currentItemId === item.id;
+              const isBonus = Boolean(item.isBonusOnly);
+              return (
+                <div
+                  key={item.id}
+                  className="flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1"
+                  style={
+                    isLastEaten
+                      ? {
+                          borderColor: item.palette.light,
+                          backgroundColor: `${item.palette.base}44`,
+                        }
+                      : isBonus
+                        ? {
+                            borderColor: '#8C6D24',
+                            backgroundColor: 'rgba(59,43,15,0.85)',
+                          }
+                        : {
+                            borderColor: '#3C2615',
+                            backgroundColor: 'rgba(45,27,15,0.85)',
+                          }
+                  }
+                >
+                  {itemIcons[item.id] && (
+                    <img
+                      src={itemIcons[item.id]}
+                      alt={item.label}
+                      className="pixelated h-5 w-5 shrink-0"
+                    />
+                  )}
+                  <span
+                    className={`font-retro whitespace-nowrap text-base leading-none ${
+                      isBonus ? 'text-[#FFE082]' : 'text-[#FFF6DE]'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Compact Touch D-Pad (mobile / narrow viewports during active play) */}
       {hud.state === 'PLAYING' && !mapOpen && (
         <div
-          className="mt-3 grid grid-cols-3 grid-rows-3 gap-1.5 md:hidden"
+          className="mt-2.5 grid touch-none grid-cols-3 grid-rows-3 gap-2 md:hidden"
           aria-label="Direction controls"
         >
           <div />
@@ -1081,10 +1170,10 @@ export default function App() {
               handleDir('UP');
             }}
             aria-label="Move up"
-            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
             style={{ backgroundColor: hud.frameBg }}
           >
-            <ArrowUp className="h-5 w-5" />
+            <ArrowUp className="h-6 w-6" />
           </button>
           <div />
           <button
@@ -1094,10 +1183,10 @@ export default function App() {
               handleDir('LEFT');
             }}
             aria-label="Move left"
-            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
             style={{ backgroundColor: hud.frameBg }}
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-6 w-6" />
           </button>
           <button
             type="button"
@@ -1106,10 +1195,10 @@ export default function App() {
               handleDir('DOWN');
             }}
             aria-label="Move down"
-            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
             style={{ backgroundColor: hud.frameBg }}
           >
-            <ArrowDown className="h-5 w-5" />
+            <ArrowDown className="h-6 w-6" />
           </button>
           <button
             type="button"
@@ -1118,11 +1207,62 @@ export default function App() {
               handleDir('RIGHT');
             }}
             aria-label="Move right"
-            className="flex h-12 w-12 items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
+            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
             style={{ backgroundColor: hud.frameBg }}
           >
-            <ArrowRight className="h-5 w-5" />
+            <ArrowRight className="h-6 w-6" />
           </button>
+        </div>
+      )}
+
+      {/* Reliable Reel Cover Preview & Download Modal */}
+      {coverModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D140A]/85 p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save Instagram Reel cover"
+        >
+          <div
+            className="flex max-h-[90dvh] w-full max-w-[340px] flex-col items-center gap-3 overflow-y-auto rounded-[4px] p-4 retro-panel-border"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <div className="flex w-full items-center justify-between">
+              <h2 className="font-pixel text-sm text-[#FFE082]">Reel Cover (9:16)</h2>
+              <button
+                type="button"
+                onClick={() => setCoverModalOpen(false)}
+                aria-label="Close cover preview"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm bg-[#6E4220] text-[#FFF3D6] retro-panel-border hover:bg-[#824F27]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <img
+              src={REEL_COVER_URL}
+              alt="Backyard Snake 9:16 Instagram Reel cover"
+              className="max-h-[55dvh] w-auto rounded-[3px] border-2 border-[#1E1208] object-contain"
+            />
+
+            {coverError && (
+              <p className="text-center font-retro text-base leading-tight text-[#FFD966]">
+                {coverError}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleDownloadCover}
+              className="font-pixel flex w-full cursor-pointer items-center justify-center gap-2 rounded-sm border-[3px] border-[#261408] bg-[#E8A92E] px-4 py-2.5 text-xs text-[#261408] retro-btn-shadow hover:bg-[#F5BC42]"
+            >
+              <Download className="h-4 w-4" />
+              Download JPG
+            </button>
+            <p className="text-center font-retro text-sm leading-tight text-[#E8CFA8]">
+              On iPhone or Android: press & hold the image to save straight to Photos.
+            </p>
+          </div>
         </div>
       )}
     </div>

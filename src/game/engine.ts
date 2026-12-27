@@ -170,6 +170,7 @@ export class SnakeGameEngine {
   private tongueTimer = 0;
   private bonusCooldown = 9;
   private demoRespawnTimer = 0;
+  private demoSpeakCooldown = 0;
   private tourElapsed = 0;
   private readonly tourWorldDuration = 3.4; // seconds per world (~20.4s full 6-world reel!)
   private tourWorldIndex = 1;
@@ -1016,6 +1017,11 @@ export class SnakeGameEngine {
       this.itemCounts[fruit.def.id] = (this.itemCounts[fruit.def.id] || 0) + 1;
       this.spawnFloatingText(px, py - 6, `+${gained}`, fruit.def.palette.light);
       this.audio.playEat(fruit.def.pitchHz, fruit.isBonus);
+      // Announce eaten fruit names in Demo Tour too (brief cooldown keeps audio crisp)
+      if (this.demoSpeakCooldown <= 0) {
+        this.audio.speakItem(fruit.def.label);
+        this.demoSpeakCooldown = 0.72;
+      }
       if (this.crowdMood === 'IDLE') {
         this.crowdMood = 'CHEER_SMALL';
         this.crowdTimer = 0.5;
@@ -1168,6 +1174,9 @@ export class SnakeGameEngine {
         }
       }
     } else if (this.state === 'DEMO_TOUR') {
+      if (this.demoSpeakCooldown > 0) {
+        this.demoSpeakCooldown = Math.max(0, this.demoSpeakCooldown - dt);
+      }
       this.tourElapsed += dt;
       const totalTour = this.tourWorldDuration * LEVEL_DEFS.length;
       if (this.tourElapsed >= totalTour) {
@@ -1792,12 +1801,35 @@ export class SnakeGameEngine {
     }
   };
 
+  public unlockAudio(): void {
+    this.audio.unlock();
+  }
+
+  private handleGlobalGesture = (): void => {
+    this.audio.unlock();
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (!document.hidden) {
+      this.audio.unlock();
+    }
+  };
+
   private handleTouchStart = (e: TouchEvent): void => {
+    this.audio.unlock();
     if (this.state !== 'PLAYING' || e.touches.length === 0) return;
+    e.preventDefault();
     this.touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
 
+  private handleTouchMove = (e: TouchEvent): void => {
+    if (this.state === 'PLAYING') {
+      e.preventDefault();
+    }
+  };
+
   private handleTouchEnd = (e: TouchEvent): void => {
+    this.audio.unlock();
     if (this.state !== 'PLAYING' || !this.touchStart || e.changedTouches.length === 0) return;
     const dx = e.changedTouches[0].clientX - this.touchStart.x;
     const dy = e.changedTouches[0].clientY - this.touchStart.y;
@@ -1814,7 +1846,12 @@ export class SnakeGameEngine {
   private bindEvents(): void {
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
     window.addEventListener('blur', this.handleBlur);
-    this.canvas.addEventListener('touchstart', this.handleTouchStart, { passive: true });
+    window.addEventListener('pointerdown', this.handleGlobalGesture, { passive: true });
+    window.addEventListener('touchend', this.handleGlobalGesture, { passive: true });
+    window.addEventListener('click', this.handleGlobalGesture, { passive: true });
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    this.canvas.addEventListener('touchstart', this.handleTouchStart, { passive: false });
+    this.canvas.addEventListener('touchmove', this.handleTouchMove, { passive: false });
     this.canvas.addEventListener('touchend', this.handleTouchEnd, { passive: true });
   }
 
@@ -1823,7 +1860,12 @@ export class SnakeGameEngine {
     this.audio.stopSpeech();
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('blur', this.handleBlur);
+    window.removeEventListener('pointerdown', this.handleGlobalGesture);
+    window.removeEventListener('touchend', this.handleGlobalGesture);
+    window.removeEventListener('click', this.handleGlobalGesture);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.removeEventListener('touchstart', this.handleTouchStart);
+    this.canvas.removeEventListener('touchmove', this.handleTouchMove);
     this.canvas.removeEventListener('touchend', this.handleTouchEnd);
   }
 }
