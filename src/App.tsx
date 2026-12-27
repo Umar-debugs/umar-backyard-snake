@@ -19,6 +19,7 @@ import {
   DIFFICULTY_CONFIGS,
   Difficulty,
   Direction,
+  getLevelDef,
   HudSnapshot,
   ItemSpriteKey,
   LEVEL_DEFS,
@@ -95,6 +96,10 @@ export default function App() {
     };
   }, []);
 
+  const currentLevelItems = useMemo(() => {
+    return getLevelDef(hud.currentLevel).items;
+  }, [hud.currentLevel]);
+
   const eatenEntries = useMemo(() => {
     return (Object.keys(hud.itemCounts) as ItemSpriteKey[])
       .filter((key) => (hud.itemCounts[key] || 0) > 0 && ALL_COLLECTIBLES[key])
@@ -145,7 +150,7 @@ export default function App() {
     >
       {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
       {isPlayingOrOverlay && (
-        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*4/3))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0">
+        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*4/3))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0 lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]">
           {/* Score & Best */}
           <div
             className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 retro-panel-border sm:gap-3.5 sm:px-3.5"
@@ -249,16 +254,18 @@ export default function App() {
         </div>
       )}
 
-      {/* Isolated Pixel-Art Game Canvas Viewport */}
+      {/* Playfield + Right-side Collectible Guide (side-by-side on desktop) */}
       <div
-        className={`relative flex w-full items-center justify-center ${
+        className={`flex w-full items-stretch justify-center gap-3 ${
           hud.state === 'TITLE_MENU'
             ? 'max-w-[min(95vw,calc((100vh-44px)*4/3))]'
-            : 'max-w-[min(95vw,calc((100vh-116px)*4/3))]'
+            : 'max-w-[min(95vw,calc((100vh-116px)*4/3))] lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]'
         }`}
       >
         <div
-          className="relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700"
+          className={`relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700 ${
+            isPlayingOrOverlay ? 'lg:flex-1 lg:min-w-0' : ''
+          }`}
           style={{
             borderColor: hud.borderOuter,
             boxShadow: '0 8px 0 rgba(10, 18, 8, 0.55), 0 16px 36px rgba(5, 10, 4, 0.58)',
@@ -743,6 +750,108 @@ export default function App() {
             />
           )}
         </div>
+
+        {/* Right-side Collectible Guide (updates automatically with each level) */}
+        {isPlayingOrOverlay && (
+          <aside
+            aria-label={`Level ${hud.currentLevel} collectible guide`}
+            className="hidden max-h-[calc(100vh-116px)] w-[204px] shrink-0 flex-col overflow-hidden rounded-[4px] retro-panel-border transition-colors duration-700 lg:flex"
+            style={{
+              backgroundColor: hud.frameBg,
+              boxShadow: '0 8px 0 rgba(10, 18, 8, 0.55), 0 16px 36px rgba(5, 10, 4, 0.58)',
+            }}
+          >
+            {/* Panel Header */}
+            <div className="border-b-2 border-[#1E1208] px-3 py-2">
+              <div className="flex items-baseline justify-between gap-1">
+                <span
+                  className="font-pixel text-[11px] leading-none uppercase tracking-wide"
+                  style={{ color: hud.accentColor }}
+                >
+                  Lv {hud.currentLevel} Guide
+                </span>
+                <span className="font-retro text-sm leading-none text-[#E8CFA8]">
+                  {hud.levelShortName}
+                </span>
+              </div>
+              <p className="font-retro mt-1 truncate text-base leading-none text-[#FFF6DE]">
+                {hud.levelTheme}
+              </p>
+            </div>
+
+            {/* Items List */}
+            <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto bg-[#23140A]/80 p-1.5 retro-inset">
+              {currentLevelItems.map((item) => {
+                const isLastEaten = hud.currentItemId === item.id;
+                const count = hud.itemCounts[item.id] || 0;
+                const isBonus = Boolean(item.isBonusOnly);
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`flex items-center gap-2 rounded-[3px] border px-2 py-1 transition-colors duration-200 ${
+                      isLastEaten
+                        ? 'shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : isBonus
+                          ? 'border-[#8C6D24]/80 bg-[#3B2B0F]/75'
+                          : 'border-[#3C2615] bg-[#2D1B0F]/80'
+                    }`}
+                    style={
+                      isLastEaten
+                        ? {
+                            borderColor: item.palette.light,
+                            backgroundColor: `${item.palette.base}33`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <div
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border border-[#1A0E06] bg-[#1C1108]"
+                      style={
+                        isLastEaten
+                          ? { borderColor: item.palette.light }
+                          : undefined
+                      }
+                    >
+                      {itemIcons[item.id] && (
+                        <img
+                          src={itemIcons[item.id]}
+                          alt={item.label}
+                          className="pixelated h-7 w-7"
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <span
+                          className={`font-retro truncate text-lg leading-none ${
+                            isBonus ? 'text-[#FFE082]' : 'text-[#FFF6DE]'
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-1 font-retro text-xs leading-none">
+                        <span className={isBonus ? 'text-[#FFD966]' : 'text-[#C9A882]'}>
+                          {isBonus ? `★ +${item.points} bonus` : `+${item.points} pts`}
+                        </span>
+                        {count > 0 && (
+                          <span className="text-[#E8CFA8] tabular-nums">×{count}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Quiet Footer */}
+            <div className="border-t-2 border-[#1E1208] px-3 py-1.5 text-center font-retro text-xs leading-none text-[#D9BD94]">
+              Eat to match snake color
+            </div>
+          </aside>
+        )}
       </div>
 
       {/* Compact Touch D-Pad (mobile / narrow viewports during active play) */}
