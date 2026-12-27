@@ -4,14 +4,20 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Clapperboard,
+  Download,
   Lock,
   Map,
+  Monitor,
   Pause,
   Play,
   RotateCcw,
+  Smartphone,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
+import reelCoverUrl from './assets/images/snake_reel_cover_1798353337933.jpg';
 import { WorldMapModal } from './components/WorldMapModal';
 import { SnakeGameEngine } from './game/engine';
 import {
@@ -61,6 +67,8 @@ const INITIAL_HUD: HudSnapshot = {
   wallName: 'picket fence',
   itemCounts: {},
   levelUpBanner: null,
+  tourWorldIndex: 1,
+  tourProgress: 0,
 };
 
 const DIFFICULTY_LIST: Difficulty[] = ['RELAXED', 'CLASSIC', 'BRISK'];
@@ -75,6 +83,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Partial<Record<ItemSpriteKey, string>>>({});
   const [mapOpen, setMapOpen] = useState(false);
+  const [reelFrame, setReelFrame] = useState(true);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -131,7 +140,10 @@ export default function App() {
     engineRef.current?.previewLevel(levelNum);
   };
 
+  const isDemoTour = hud.state === 'DEMO_TOUR';
   const isPlayingOrOverlay = hud.state !== 'TITLE_MENU';
+  const showReelChrome = isDemoTour && reelFrame;
+  const showRightGuide = isPlayingOrOverlay && !showReelChrome;
 
   const levelSpan = Math.max(1, hud.levelNextScore - hud.levelStartScore);
   const levelProgressPct = Math.min(
@@ -148,8 +160,88 @@ export default function App() {
         backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 12px, ${hud.backdropBg} 12px, ${hud.backdropBg} 24px)`,
       }}
     >
+      {/* Compact Reel Controls Bar (visible during Demo Tour) */}
+      {isDemoTour && (
+        <div className="z-20 mb-2 flex w-full max-w-[680px] flex-wrap items-center justify-between gap-2 px-2">
+          <div
+            className="flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 retro-panel-border"
+            style={{ backgroundColor: hud.frameBg }}
+          >
+            <Clapperboard className="h-4 w-4 text-[#FFE082]" />
+            <span className="font-pixel text-[11px] leading-none text-[#FFF6DE]">
+              Demo Tour
+            </span>
+            <span className="font-retro text-sm leading-none text-[#E8CFA8] tabular-nums">
+              {hud.tourWorldIndex}/6
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setReelFrame((v) => !v)}
+              title={reelFrame ? 'Switch to Wide View' : 'Switch to 9:16 Reel Frame'}
+              className="flex cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-retro text-base leading-none text-[#FFF3D6] retro-panel-border hover:brightness-115"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              {reelFrame ? (
+                <>
+                  <Monitor className="h-4 w-4" />
+                  <span>Wide</span>
+                </>
+              ) : (
+                <>
+                  <Smartphone className="h-4 w-4" />
+                  <span>9:16 Reel</span>
+                </>
+              )}
+            </button>
+            <a
+              href={reelCoverUrl}
+              download="snake-game-reel-cover.jpg"
+              title="Download 9:16 Reel cover image"
+              className="flex cursor-pointer items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-retro text-base leading-none text-[#FFE082] retro-panel-border hover:brightness-115"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              <Download className="h-4 w-4" />
+              <span>Cover</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.toggleMute()}
+              aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'}
+              title={hud.muted ? 'Unmute (M)' : 'Mute (M)'}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border hover:brightness-115"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.restartDemoTour()}
+              aria-label="Restart tour"
+              title="Restart from Lv 1 (R)"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border hover:brightness-115"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.stopDemoTour()}
+              aria-label="Exit demo tour"
+              title="Exit Demo Tour (Esc)"
+              className="flex h-9 items-center gap-1 cursor-pointer rounded-sm bg-[#8A2E25] px-2.5 font-retro text-base leading-none text-[#FFF3D6] retro-panel-border hover:bg-[#A3382D]"
+            >
+              <X className="h-4 w-4" />
+              <span>Exit</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
-      {isPlayingOrOverlay && (
+      {isPlayingOrOverlay && !isDemoTour && (
         <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*4/3))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0 lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]">
           {/* Score & Best */}
           <div
@@ -254,17 +346,61 @@ export default function App() {
         </div>
       )}
 
-      {/* Playfield + Right-side Collectible Guide (side-by-side on desktop) */}
+      {/* Playfield + Right-side Collectible Guide (or 9:16 Vertical Reel Stage) */}
       <div
-        className={`flex w-full items-stretch justify-center gap-3 ${
-          hud.state === 'TITLE_MENU'
-            ? 'max-w-[min(95vw,calc((100vh-44px)*4/3))]'
-            : 'max-w-[min(95vw,calc((100vh-116px)*4/3))] lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]'
-        }`}
+        className={
+          showReelChrome
+            ? 'relative flex aspect-[9/16] h-[min(calc(100vh-76px),calc(94vw*16/9))] flex-col items-center justify-between overflow-hidden rounded-[6px] border-4 px-3 py-5 transition-colors duration-700'
+            : `flex w-full items-stretch justify-center gap-3 ${
+                hud.state === 'TITLE_MENU'
+                  ? 'max-w-[min(95vw,calc((100vh-44px)*4/3))]'
+                  : 'max-w-[min(95vw,calc((100vh-116px)*4/3))] lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]'
+              }`
+        }
+        style={
+          showReelChrome
+            ? {
+                borderColor: hud.borderOuter,
+                backgroundColor: hud.backdropBg,
+                backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 10px, ${hud.backdropBg} 10px, ${hud.backdropBg} 20px)`,
+                boxShadow: '0 10px 0 rgba(10, 18, 8, 0.55), 0 20px 44px rgba(5, 10, 4, 0.68)',
+              }
+            : undefined
+        }
       >
+        {/* 9:16 Reel Top Header */}
+        {showReelChrome && (
+          <div className="flex w-full flex-col items-center gap-1.5 text-center">
+            <span
+              className="font-pixel text-[11px] uppercase tracking-wider"
+              style={{ color: hud.accentColor }}
+            >
+              World {hud.tourWorldIndex} of 6
+            </span>
+            <h2
+              className="font-pixel text-lg leading-tight text-[#FFF6DE] sm:text-xl"
+              style={{ textShadow: '0 2px 0 rgba(0,0,0,0.6)' }}
+            >
+              {hud.levelName}
+            </h2>
+            <p className="font-retro text-lg leading-none text-[#E8CFA8]">
+              {hud.levelTheme}
+            </p>
+            <div className="mt-1 h-2 w-full max-w-[82%] overflow-hidden rounded-[2px] border border-[#1E1208] bg-[#1D1209]">
+              <div
+                className="h-full transition-all duration-150"
+                style={{
+                  width: `${Math.min(100, Math.max(4, hud.tourProgress * 100))}%`,
+                  backgroundColor: hud.accentColor,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         <div
           className={`relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700 ${
-            isPlayingOrOverlay ? 'lg:flex-1 lg:min-w-0' : ''
+            showRightGuide ? 'lg:flex-1 lg:min-w-0' : ''
           }`}
           style={{
             borderColor: hud.borderOuter,
@@ -306,7 +442,7 @@ export default function App() {
           )}
 
           {/* Non-blocking LEVEL UP Celebration Banner */}
-          {hud.state === 'PLAYING' && hud.levelUpBanner && (
+          {(hud.state === 'PLAYING' || (isDemoTour && !reelFrame)) && hud.levelUpBanner && (
             <div className="pointer-events-none absolute inset-x-0 top-5 z-20 flex justify-center px-3">
               <div
                 className="flex flex-col items-center rounded-[3px] border-[3px] border-[#1F1208] px-5 py-2 text-center shadow-lg"
@@ -333,15 +469,29 @@ export default function App() {
           {hud.state === 'TITLE_MENU' && !mapOpen && (
             <div className="absolute inset-0 flex flex-col items-center justify-between px-3 py-3 sm:px-5 sm:py-5">
               {/* Top corner controls */}
-              <div className="flex w-full items-center justify-between">
-                <button
-                  type="button"
-                  onClick={openMap}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[#6E4220] px-3 py-1.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
-                >
-                  <Map className="h-4 w-4" />
-                  <span>World Map</span>
-                </button>
+              <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={openMap}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[#6E4220] px-3 py-1.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                  >
+                    <Map className="h-4 w-4" />
+                    <span>World Map</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReelFrame(true);
+                      engineRef.current?.startDemoTour();
+                    }}
+                    title="Auto-play all 6 worlds in a 9:16 Reel frame"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-[#4A3B7A] px-3 py-1.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#5B4994] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                  >
+                    <Clapperboard className="h-4 w-4 text-[#FFE082]" />
+                    <span>Demo Tour</span>
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => engineRef.current?.toggleMute()}
@@ -751,8 +901,71 @@ export default function App() {
           )}
         </div>
 
+        {/* 9:16 Reel Bottom Showcase Card */}
+        {showReelChrome && (
+          <div className="flex w-full flex-col items-center gap-2.5">
+            <div
+              className="flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 retro-panel-border"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {hud.currentItemId && itemIcons[hud.currentItemId] ? (
+                  <img
+                    src={itemIcons[hud.currentItemId]}
+                    alt={hud.currentPaletteName}
+                    className="pixelated h-7 w-7 shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="inline-block h-5 w-5 shrink-0 rounded-[2px] border border-[#1E1208]"
+                    style={{ backgroundColor: hud.currentPaletteBase }}
+                  />
+                )}
+                <span className="font-retro truncate text-lg leading-none text-[#FFF6DE]">
+                  {hud.currentPaletteName}
+                </span>
+              </div>
+              <span
+                className="font-pixel text-xs leading-none tabular-nums"
+                style={{ color: hud.frameHighlight }}
+              >
+                {hud.score} pts
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {currentLevelItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex h-8 w-8 items-center justify-center rounded-[2px] border bg-[#1C1108]/90"
+                  style={{
+                    borderColor:
+                      hud.currentItemId === item.id
+                        ? item.palette.light
+                        : item.isBonusOnly
+                          ? '#8C6D24'
+                          : '#3C2615',
+                  }}
+                >
+                  {itemIcons[item.id] && (
+                    <img
+                      src={itemIcons[item.id]}
+                      alt={item.label}
+                      className="pixelated h-6 w-6"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <p className="font-retro text-sm leading-none text-[#FFF2D4]/85">
+              Snake Game · 6 Worlds + Endless+
+            </p>
+          </div>
+        )}
+
         {/* Right-side Collectible Guide (updates automatically with each level) */}
-        {isPlayingOrOverlay && (
+        {showRightGuide && (
           <aside
             aria-label={`Level ${hud.currentLevel} collectible guide`}
             className="hidden max-h-[calc(100vh-116px)] w-[204px] shrink-0 flex-col overflow-hidden rounded-[4px] retro-panel-border transition-colors duration-700 lg:flex"

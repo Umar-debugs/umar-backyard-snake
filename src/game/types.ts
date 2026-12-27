@@ -1,6 +1,6 @@
 export type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT';
 
-export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type GameState = 'TITLE_MENU' | 'PLAYING' | 'PAUSED' | 'GAME_OVER' | 'DEMO_TOUR';
 
 export type Difficulty = 'RELAXED' | 'CLASSIC' | 'BRISK';
 
@@ -1260,4 +1260,6 @@ export interface HudSnapshot {
   wallName: string;
   itemCounts: Partial<Record<ItemSpriteKey, number>>;
   levelUpBanner: LevelUpBanner | null;
+  tourWorldIndex: number;
+  tourProgress: number;
 }

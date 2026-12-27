@@ -170,6 +170,9 @@ export class SnakeGameEngine {
   private tongueTimer = 0;
   private bonusCooldown = 9;
   private demoRespawnTimer = 0;
+  private tourElapsed = 0;
+  private readonly tourWorldDuration = 3.4; // seconds per world (~20.4s full 6-world reel!)
+  private tourWorldIndex = 1;
 
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -439,7 +442,7 @@ export class SnakeGameEngine {
     this.levelDef = getLevelDef(levelNum);
     this.bgDirty = true;
 
-    if (levelNum > this.maxUnlockedLevel) {
+    if (this.state !== 'DEMO_TOUR' && levelNum > this.maxUnlockedLevel) {
       this.maxUnlockedLevel = levelNum;
       try {
         localStorage.setItem(UNLOCKED_LEVEL_KEY, String(this.maxUnlockedLevel));
@@ -448,17 +451,17 @@ export class SnakeGameEngine {
       }
     }
 
-    if (announce && this.state === 'PLAYING') {
+    if (announce && (this.state === 'PLAYING' || this.state === 'DEMO_TOUR')) {
       this.biomeFlashTimer = 0.55;
       this.crowdMood = 'CLAP';
-      this.crowdTimer = 3.2;
+      this.crowdTimer = this.state === 'DEMO_TOUR' ? 2.1 : 3.2;
       this.levelUpBanner = {
         level: this.levelDef.level,
         name: this.levelDef.name,
         collectibleTheme: this.levelDef.collectibleTheme,
         isEndless: this.levelDef.level > LEVEL_DEFS.length,
       };
-      this.levelUpTimer = 2.9;
+      this.levelUpTimer = this.state === 'DEMO_TOUR' ? 1.8 : 2.9;
       this.audio.playLevelUp();
 
       const head = this.snake[0];
@@ -488,6 +491,9 @@ export class SnakeGameEngine {
 
       this.fruits = [];
       this.spawnPrimaryFruit();
+      if (this.state === 'DEMO_TOUR') {
+        this.spawnBonusFruit(true);
+      }
       this.bonusCooldown = 7;
     }
   }
@@ -595,9 +601,39 @@ export class SnakeGameEngine {
     else if (this.state === 'PAUSED') this.resumeGame();
   }
 
-  public returnToTitle(): void {
+  public startDemoTour(): void {
+    this.audio.unlock();
+    this.audio.stopSpeech();
+    this.audio.playStart();
+    this.state = 'DEMO_TOUR';
+    this.tourElapsed = 0;
+    this.tourWorldIndex = 1;
+    this.generateTileMap();
+    this.resetCoreEntities(1);
+    this.applyLevel(1, true);
+    this.emitHud(true);
+  }
+
+  public restartDemoTour(): void {
+    this.startDemoTour();
+  }
+
+  public stopDemoTour(): void {
+    this.audio.stopSpeech();
     this.audio.playUiClick();
     this.state = 'TITLE_MENU';
+    this.tourElapsed = 0;
+    this.tourWorldIndex = 1;
+    this.setupDemoScene();
+    this.emitHud(true);
+  }
+
+  public returnToTitle(): void {
+    this.audio.stopSpeech();
+    this.audio.playUiClick();
+    this.state = 'TITLE_MENU';
+    this.tourElapsed = 0;
+    this.tourWorldIndex = 1;
     this.setupDemoScene();
     this.emitHud(true);
   }
@@ -650,6 +686,7 @@ export class SnakeGameEngine {
 
   private getCurrentSpeed(): number {
     if (this.state === 'TITLE_MENU') return 6.2;
+    if (this.state === 'DEMO_TOUR') return 9.6;
     const cfg = DIFFICULTY_CONFIGS[this.difficulty];
     return Math.min(
       cfg.maxSpeed + this.levelDef.speedBonus * 0.55,
@@ -720,7 +757,7 @@ export class SnakeGameEngine {
       x: cell.x,
       y: cell.y,
       spawnTime: this.elapsed,
-      ttl: this.state === 'TITLE_MENU' ? 999 : 9.5,
+      ttl: this.state === 'TITLE_MENU' || this.state === 'DEMO_TOUR' ? 999 : 9.5,
       isBonus: true,
     });
     if (!silent && this.state === 'PLAYING') {
@@ -766,7 +803,18 @@ export class SnakeGameEngine {
 
   private chooseDemoDirection(): Direction {
     const head = this.snake[0];
-    const target = this.fruits[0];
+    // Pick the nearest active fruit (primary or bonus) for lively showcase action
+    let target = this.fruits[0];
+    if (this.fruits.length > 1) {
+      let bestDist = Infinity;
+      for (const f of this.fruits) {
+        const d = Math.abs(f.x - head.x) + Math.abs(f.y - head.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = f;
+        }
+      }
+    }
     const candidates: Direction[] = ['UP', 'DOWN', 'LEFT', 'RIGHT'].filter(
       (d) => d !== OPPOSITE[this.direction],
     ) as Direction[];
@@ -800,7 +848,7 @@ export class SnakeGameEngine {
   }
 
   private stepSimulation(): boolean {
-    if (this.state === 'TITLE_MENU') {
+    if (this.state === 'TITLE_MENU' || this.state === 'DEMO_TOUR') {
       this.direction = this.chooseDemoDirection();
     } else if (this.inputQueue.length > 0) {
       const next = this.inputQueue.shift()!;
@@ -817,7 +865,7 @@ export class SnakeGameEngine {
 
     // Wall collision check (crisp classic original behavior)
     if (nx < 0 || nx >= GRID_COLS || ny < 0 || ny >= GRID_ROWS) {
-      if (this.wallMode === 'WRAP' || this.state === 'TITLE_MENU') {
+      if (this.wallMode === 'WRAP' || this.state === 'TITLE_MENU' || this.state === 'DEMO_TOUR') {
         nx = (nx + GRID_COLS) % GRID_COLS;
         ny = (ny + GRID_ROWS) % GRID_ROWS;
       } else {
@@ -835,6 +883,19 @@ export class SnakeGameEngine {
       if (this.snake[i].x === nx && this.snake[i].y === ny) {
         if (this.state === 'TITLE_MENU') {
           this.setupDemoScene();
+          return true;
+        }
+        if (this.state === 'DEMO_TOUR') {
+          // Gracefully reset snake length in place without ending the showcase
+          const startX = Math.floor(GRID_COLS / 2) - 1;
+          const startY = Math.floor(GRID_ROWS / 2);
+          this.snake = [
+            { x: startX, y: startY, prevX: startX - 1, prevY: startY, palette: this.activePalette },
+            { x: startX - 1, y: startY, prevX: startX - 2, prevY: startY, palette: this.activePalette },
+            { x: startX - 2, y: startY, prevX: startX - 3, prevY: startY, palette: this.activePalette },
+            { x: startX - 3, y: startY, prevX: startX - 4, prevY: startY, palette: this.activePalette },
+          ];
+          this.direction = 'RIGHT';
           return true;
         }
         this.triggerGameOver('SELF');
@@ -948,7 +1009,25 @@ export class SnakeGameEngine {
       this.emitHud(true);
     }
 
-    if (this.state === 'TITLE_MENU') {
+    if (this.state === 'DEMO_TOUR') {
+      const gained = Math.round(fruit.def.points);
+      this.score += gained;
+      this.fruitsEaten += 1;
+      this.itemCounts[fruit.def.id] = (this.itemCounts[fruit.def.id] || 0) + 1;
+      this.spawnFloatingText(px, py - 6, `+${gained}`, fruit.def.palette.light);
+      this.audio.playEat(fruit.def.pitchHz, fruit.isBonus);
+      if (this.crowdMood === 'IDLE') {
+        this.crowdMood = 'CHEER_SMALL';
+        this.crowdTimer = 0.5;
+      }
+      if (this.snake.length > 9) this.growPending = 0;
+      if (fruit.isBonus) {
+        this.spawnBonusFruit(true);
+      } else {
+        this.spawnPrimaryFruit();
+      }
+      this.emitHud(true);
+    } else if (this.state === 'TITLE_MENU') {
       if (this.snake.length > 10) this.growPending = 0;
       if (fruit.isBonus) {
         this.spawnBonusFruit(true);
@@ -1088,6 +1167,24 @@ export class SnakeGameEngine {
           }
         }
       }
+    } else if (this.state === 'DEMO_TOUR') {
+      this.tourElapsed += dt;
+      const totalTour = this.tourWorldDuration * LEVEL_DEFS.length;
+      if (this.tourElapsed >= totalTour) {
+        this.tourElapsed -= totalTour;
+        this.itemCounts = {};
+      }
+      const nextWorldIdx = Math.floor(this.tourElapsed / this.tourWorldDuration) + 1;
+      if (nextWorldIdx !== this.tourWorldIndex) {
+        this.tourWorldIndex = nextWorldIdx;
+        this.applyLevel(nextWorldIdx, true);
+        this.score = getScoreThresholdForLevel(nextWorldIdx);
+      }
+      if (this.fruits.length === 0) {
+        this.spawnPrimaryFruit();
+        this.spawnBonusFruit(true);
+      }
+      this.emitHud(false);
     } else if (this.state === 'TITLE_MENU' && this.fruits.length === 0) {
       this.demoRespawnTimer += dt;
       if (this.demoRespawnTimer > 0.3) {
@@ -1583,6 +1680,13 @@ export class SnakeGameEngine {
       wallName: this.levelDef.wallName,
       itemCounts: { ...this.itemCounts },
       levelUpBanner: this.levelUpBanner,
+      tourWorldIndex: this.tourWorldIndex,
+      tourProgress:
+        this.state === 'DEMO_TOUR'
+          ? Math.round(
+              Math.min(1, Math.max(0, this.tourElapsed / (this.tourWorldDuration * LEVEL_DEFS.length))) * 100,
+            ) / 100
+          : 0,
     };
     const json = JSON.stringify(snap);
     if (force || json !== this.lastHudJson) {
@@ -1625,6 +1729,15 @@ export class SnakeGameEngine {
     if (this.state === 'TITLE_MENU') {
       if (key === 'Enter' || key === ' ') {
         this.startGame();
+      }
+      return;
+    }
+
+    if (this.state === 'DEMO_TOUR') {
+      if (key === 'Escape' || key === ' ') {
+        this.stopDemoTour();
+      } else if (key === 'r' || key === 'R') {
+        this.restartDemoTour();
       }
       return;
     }
