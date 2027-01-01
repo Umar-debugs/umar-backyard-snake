@@ -737,24 +737,44 @@ export class SnakeGameEngine {
   }
 
   private findFreeBombCell(): Point | null {
+    // Strictly anchor bomb 3-5 cells up/down/left/right from an active edible fruit
+    const anchor = this.fruits.find((f) => !f.isBonus) || this.fruits[0];
+    if (!anchor) return null;
+
     const head = this.snake[0];
     const occupied = new Set<string>();
     for (const seg of this.snake) occupied.add(`${seg.x},${seg.y}`);
     for (const f of this.fruits) occupied.add(`${f.x},${f.y}`);
     for (const b of this.bombs) occupied.add(`${b.x},${b.y}`);
 
-    const free: Point[] = [];
-    for (let y = 0; y < GRID_ROWS; y++) {
-      for (let x = 0; x < GRID_COLS; x++) {
-        if (occupied.has(`${x},${y}`)) continue;
-        // Keep safe distance from snake head so spawn never feels unfair
-        const dist = Math.abs(x - head.x) + Math.abs(y - head.y);
-        if (dist < 4) continue;
-        free.push({ x, y });
+    const dirs: Point[] = [
+      { x: 1, y: 0 },  // right / front
+      { x: -1, y: 0 }, // left / back
+      { x: 0, y: -1 }, // up
+      { x: 0, y: 1 },  // down
+    ];
+
+    const exactCandidates: Point[] = [];
+    const safeCandidates: Point[] = [];
+
+    for (const d of dirs) {
+      for (let dist = 3; dist <= 5; dist++) {
+        const cx = anchor.x + d.x * dist;
+        const cy = anchor.y + d.y * dist;
+        if (cx < 0 || cx >= GRID_COLS || cy < 0 || cy >= GRID_ROWS) continue;
+        if (occupied.has(`${cx},${cy}`)) continue;
+        const pt = { x: cx, y: cy };
+        exactCandidates.push(pt);
+        // Prefer cells at least 2 tiles from the snake head so spawns feel fair
+        if (Math.abs(cx - head.x) + Math.abs(cy - head.y) >= 2) {
+          safeCandidates.push(pt);
+        }
       }
     }
-    if (free.length === 0) return null;
-    return free[Math.floor(Math.random() * free.length)];
+
+    const pool = safeCandidates.length > 0 ? safeCandidates : exactCandidates;
+    if (pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   private spawnBomb(): void {
@@ -1184,6 +1204,9 @@ export class SnakeGameEngine {
         this.spawnPrimaryFruit();
       }
     } else if (!fruit.isBonus) {
+      // Clear any bomb that was guarding the previous fruit so new bombs always stay 3-5 cells from the active fruit
+      this.bombs = [];
+      this.bombCooldown = 2.0 + Math.random() * 2.5;
       this.spawnPrimaryFruit();
     }
   }
