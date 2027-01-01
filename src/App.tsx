@@ -520,9 +520,9 @@ export default function App() {
                     onClick={() => setFeedbackOpen(true)}
                     aria-label="Send feedback"
                     title="Send feedback"
-                    className="flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-[#6E4220] px-2.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                    className="btn-feedback-shine flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-3 font-retro text-lg leading-none text-[#FFFFFF] transition-transform active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#A3F5FF]"
                   >
-                    <MessageSquarePlus className="h-4 w-4 text-[#FFE082]" />
+                    <MessageSquarePlus className="h-4 w-4 shrink-0 text-[#FFF0A8]" />
                     <span className="hidden sm:inline">Feedback</span>
                   </button>
                   <button

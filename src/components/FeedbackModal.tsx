@@ -59,6 +59,10 @@ function formatFriendlyError(err: unknown): string {
   if (raw.toLowerCase().includes('offline') || raw.toLowerCase().includes('network')) {
     return 'You appear to be offline. Check your connection and try again.';
   }
+  if (raw.includes('auth/unauthorized-domain')) {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+    return `Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains to sign in here.`;
+  }
   if (raw.toLowerCase().includes('permission')) {
     return 'Could not complete request (permission denied).';
   }
@@ -311,7 +315,13 @@ export function FeedbackModal({ currentLevel, frameBg, onClose }: FeedbackModalP
                       <button
                         key={id}
                         type="button"
-                        onClick={() => setType(id)}
+                        onClick={() => {
+                          if (id !== type) {
+                            setType(id);
+                            setMessage('');
+                            setFormError(null);
+                          }
+                        }}
                         className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-[3px] border-2 px-2 py-2 font-retro text-lg leading-none transition-colors ${
                           active
                             ? activeClass

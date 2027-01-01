@@ -61,7 +61,55 @@ body,
   box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25);
 }
 
+@keyframes feedbackShine {
+  0%, 62% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+.btn-feedback-shine {
+  position: relative;
+  overflow: hidden;
+  border: 3px solid #103239;
+  background: linear-gradient(180deg, #2799ad 0%, #197485 100%);
+  box-shadow:
+    inset 0 2px 0 #7eeeff,
+    inset 0 -3px 0 #0f4c57,
+    0 0 14px rgba(102, 236, 255, 0.38),
+    0 6px 0 rgba(14, 26, 16, 0.55);
+}
+
+.btn-feedback-shine:hover {
+  background: linear-gradient(180deg, #31adc2 0%, #1f8598 100%);
+  box-shadow:
+    inset 0 2px 0 #a3f5ff,
+    inset 0 -3px 0 #125c69,
+    0 0 18px rgba(126, 238, 255, 0.55),
+    0 6px 0 rgba(14, 26, 16, 0.55);
+}
+
+.btn-feedback-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: feedbackShine 3.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .btn-feedback-shine::after {
+    display: none;
+  }
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
