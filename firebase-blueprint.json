@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Anonymous player feedback submitted from the in-game feedback modal without requiring login or personal information.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["bug", "idea", "love"],
+          "maxLength": 10,
+          "description": "Category selected by the player."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Short feedback message from the player."
+        },
+        "level": {
+          "type": "number",
+          "description": "Current game level number when feedback was opened (1-999)."
+        },
+        "screen": {
+          "type": "string",
+          "maxLength": 15,
+          "pattern": "^[0-9]{2,5}x[0-9]{2,5}$",
+          "description": "Viewport size in WxH pixels."
+        },
+        "device": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Coarse browser/OS summary without personally identifiable info."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["new", "reviewed", "archived"],
+          "maxLength": 12,
+          "description": "Admin triage status; must be 'new' on creation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time."
+        }
+      },
+      "required": ["type", "message", "level", "screen", "device", "status", "createdAt"]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Optional allowlisted admin marker documents keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether admin access is active."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Write-only anonymous player feedback queue; readable, updatable, and deletable strictly by verified admin."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Read/write-protected admin allowlist documents managed only via console."
+    }
+  }
+}

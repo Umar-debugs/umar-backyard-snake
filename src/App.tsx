@@ -4,6 +4,7 @@ import {
   Download,
   Lock,
   Map,
+  MessageSquarePlus,
   Monitor,
   Pause,
   Play,
@@ -13,6 +14,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { FeedbackModal } from './components/FeedbackModal';
 import { SlideDPad } from './components/SlideDPad';
 import { WorldMapModal } from './components/WorldMapModal';
 import { SnakeGameEngine } from './game/engine';
@@ -86,6 +88,7 @@ export default function App() {
   const [reelFrame, setReelFrame] = useState(true);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -511,14 +514,26 @@ export default function App() {
                     <span>Demo Tour</span>
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => engineRef.current?.toggleMute()}
-                  aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'}
-                  className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm bg-[#6E4220] text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
-                >
-                  {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackOpen(true)}
+                    aria-label="Send feedback"
+                    title="Send feedback"
+                    className="flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-sm bg-[#6E4220] px-2.5 font-retro text-lg leading-none text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                  >
+                    <MessageSquarePlus className="h-4 w-4 text-[#FFE082]" />
+                    <span className="hidden sm:inline">Feedback</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => engineRef.current?.toggleMute()}
+                    aria-label={hud.muted ? 'Unmute sound' : 'Mute sound'}
+                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-sm bg-[#6E4220] text-[#FFF3D6] retro-panel-border transition-colors hover:bg-[#824F27] focus-visible:outline-2 focus-visible:outline-[#FFD966]"
+                  >
+                    {hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
 
               {/* Center Title Lockup + CTA */}
@@ -1273,6 +1288,14 @@ export default function App() {
             </p>
           </div>
         </div>
+      )}
+      {/* Anonymous Feedback Popup + Owner Inbox */}
+      {feedbackOpen && (
+        <FeedbackModal
+          currentLevel={hud.currentLevel}
+          frameBg={hud.frameBg}
+          onClose={() => setFeedbackOpen(false)}
+        />
       )}
     </div>
   );
