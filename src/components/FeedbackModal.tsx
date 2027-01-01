@@ -31,6 +31,7 @@ import { ADMIN_EMAIL, auth, googleProvider } from '../lib/firebase';
 interface FeedbackModalProps {
   currentLevel: number;
   frameBg: string;
+  initialTab?: 'send' | 'admin';
   onClose: () => void;
 }
 
@@ -77,8 +78,13 @@ function formatFriendlyError(err: unknown): string {
   return raw || 'Something went wrong—please try again.';
 }
 
-export function FeedbackModal({ currentLevel, frameBg, onClose }: FeedbackModalProps) {
-  const [tab, setTab] = useState<'send' | 'admin'>('send');
+export function FeedbackModal({
+  currentLevel,
+  frameBg,
+  initialTab = 'send',
+  onClose,
+}: FeedbackModalProps) {
+  const [tab, setTab] = useState<'send' | 'admin'>(initialTab);
 
   // Player form state (anonymous)
   const [type, setType] = useState<FeedbackType>('bug');
@@ -248,20 +254,22 @@ export function FeedbackModal({ currentLevel, frameBg, onClose }: FeedbackModalP
             </h2>
           </div>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTab((t) => (t === 'send' ? 'admin' : 'send'))}
-              title={tab === 'send' ? 'Owner Inbox (Admin)' : 'Back to Feedback Form'}
-              aria-label={tab === 'send' ? 'Open owner inbox' : 'Back to feedback form'}
-              className={`flex h-8 cursor-pointer items-center gap-1 rounded-sm px-2 font-retro text-base leading-none retro-panel-border transition-colors ${
-                tab === 'admin'
-                  ? 'bg-[#4A3B7A] text-[#FFE082]'
-                  : 'bg-[#3E2411] text-[#D8C2A2] hover:bg-[#523018]'
-              }`}
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{tab === 'send' ? 'Owner' : 'Form'}</span>
-            </button>
+            {(isAdmin || initialTab === 'admin' || tab === 'admin') && (
+              <button
+                type="button"
+                onClick={() => setTab((t) => (t === 'send' ? 'admin' : 'send'))}
+                title={tab === 'send' ? 'Owner Inbox (Admin)' : 'Back to Feedback Form'}
+                aria-label={tab === 'send' ? 'Open owner inbox' : 'Back to feedback form'}
+                className={`flex h-8 cursor-pointer items-center gap-1 rounded-sm px-2 font-retro text-base leading-none retro-panel-border transition-colors ${
+                  tab === 'admin'
+                    ? 'bg-[#4A3B7A] text-[#FFE082]'
+                    : 'bg-[#3E2411] text-[#D8C2A2] hover:bg-[#523018]'
+                }`}
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{tab === 'send' ? 'Owner' : 'Form'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

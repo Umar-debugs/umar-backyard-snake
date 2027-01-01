@@ -78,6 +78,38 @@ const WALL_MODES: { id: WallMode; label: string }[] = [
   { id: 'WRAP', label: 'Wrap' },
 ];
 
+const DEMO_TOUR_FEATURES: {
+  title: string;
+  detail: string;
+  showBomb?: boolean;
+}[] = [
+  {
+    title: '6 Worlds + Endless+',
+    detail: 'Color-shifting snake, voiced callouts & retro SFX.',
+  },
+  {
+    title: 'Grenade Bomb Hazards',
+    detail: 'Color-changing bombs guard the food—dodge head & body!',
+    showBomb: true,
+  },
+  {
+    title: 'Live Animated Crowd',
+    detail: 'Diverse pixel fans cheer wins, clap & boo misses.',
+  },
+  {
+    title: '3 Speeds · Walls or Wrap',
+    detail: 'Play Relaxed, Classic, or Brisk—your style, your rules.',
+  },
+  {
+    title: 'Slide-to-Steer Mobile Pad',
+    detail: 'Glide between arrows on phones, swipe, or use keys.',
+  },
+  {
+    title: 'World Map + Feedback',
+    detail: 'Jump to unlocked worlds & send ideas with no login!',
+  },
+];
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<SnakeGameEngine | null>(null);
@@ -89,6 +121,15 @@ export default function App() {
   const [coverModalOpen, setCoverModalOpen] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackInitialTab, setFeedbackInitialTab] = useState<'send' | 'admin'>('send');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('owner') === '1' || window.location.hash.toLowerCase() === '#owner') {
+      setFeedbackInitialTab('admin');
+      setFeedbackOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -517,7 +558,10 @@ export default function App() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setFeedbackOpen(true)}
+                    onClick={() => {
+                      setFeedbackInitialTab('send');
+                      setFeedbackOpen(true);
+                    }}
                     aria-label="Send feedback"
                     title="Send feedback"
                     className="btn-feedback-shine flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-3 font-retro text-lg leading-none text-[#FFFFFF] transition-transform active:translate-y-0.5 focus-visible:outline-2 focus-visible:outline-[#A3F5FF]"
@@ -965,67 +1009,97 @@ export default function App() {
         </div>
 
         {/* 9:16 Reel Bottom Showcase Card */}
-        {showReelChrome && (
-          <div className="flex w-full flex-col items-center gap-2.5">
-            <div
-              className="flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 retro-panel-border"
-              style={{ backgroundColor: hud.frameBg }}
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                {hud.currentItemId && itemIcons[hud.currentItemId] ? (
+        {showReelChrome && (() => {
+          const feature =
+            DEMO_TOUR_FEATURES[
+              Math.max(0, Math.min(DEMO_TOUR_FEATURES.length - 1, hud.tourWorldIndex - 1))
+            ];
+          return (
+            <div className="flex w-full flex-col items-center gap-2">
+              {/* Feature Spotlight Card */}
+              <div
+                className="flex w-full items-center gap-2.5 rounded-sm border-2 border-[#1E1208] px-3 py-2 text-left"
+                style={{
+                  backgroundColor: 'rgba(30, 18, 9, 0.9)',
+                  boxShadow: `0 0 0 1px ${hud.accentColor}66`,
+                }}
+              >
+                {feature.showBomb && bombIcons[hud.biome] && (
                   <img
-                    src={itemIcons[hud.currentItemId]}
-                    alt={hud.currentPaletteName}
+                    src={bombIcons[hud.biome]}
+                    alt="Grenade bomb"
                     className="pixelated h-7 w-7 shrink-0"
                   />
-                ) : (
-                  <span
-                    className="inline-block h-5 w-5 shrink-0 rounded-[2px] border border-[#1E1208]"
-                    style={{ backgroundColor: hud.currentPaletteBase }}
-                  />
                 )}
-                <span className="font-retro truncate text-lg leading-none text-[#FFF6DE]">
-                  {hud.currentPaletteName}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div
+                    className="font-pixel text-[10px] leading-tight uppercase"
+                    style={{ color: hud.accentColor }}
+                  >
+                    {feature.title}
+                  </div>
+                  <p className="font-retro mt-0.5 text-base leading-tight text-[#FFF6DE]">
+                    {feature.detail}
+                  </p>
+                </div>
               </div>
-              <span
-                className="font-pixel text-xs leading-none tabular-nums"
-                style={{ color: hud.frameHighlight }}
-              >
-                {hud.score} pts
-              </span>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
-              {currentLevelItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex h-8 w-8 items-center justify-center rounded-[2px] border bg-[#1C1108]/90"
-                  style={{
-                    borderColor:
-                      hud.currentItemId === item.id
-                        ? item.palette.light
-                        : item.isBonusOnly
-                          ? '#8C6D24'
-                          : '#3C2615',
-                  }}
-                >
-                  {itemIcons[item.id] && (
+              <div
+                className="flex w-full items-center justify-between gap-2 rounded-sm px-3 py-1.5 retro-panel-border"
+                style={{ backgroundColor: hud.frameBg }}
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  {hud.currentItemId && itemIcons[hud.currentItemId] ? (
                     <img
-                      src={itemIcons[item.id]}
-                      alt={item.label}
-                      className="pixelated h-6 w-6"
+                      src={itemIcons[hud.currentItemId]}
+                      alt={hud.currentPaletteName}
+                      className="pixelated h-6 w-6 shrink-0"
+                    />
+                  ) : (
+                    <span
+                      className="inline-block h-4 w-4 shrink-0 rounded-[2px] border border-[#1E1208]"
+                      style={{ backgroundColor: hud.currentPaletteBase }}
                     />
                   )}
+                  <span className="font-retro truncate text-base leading-none text-[#FFF6DE]">
+                    {hud.currentPaletteName}
+                  </span>
                 </div>
-              ))}
-            </div>
+                <span
+                  className="font-pixel text-xs leading-none tabular-nums"
+                  style={{ color: hud.frameHighlight }}
+                >
+                  {hud.score} pts
+                </span>
+              </div>
 
-            <p className="font-retro text-sm leading-none text-[#FFF2D4]/85">
-              Snake Game · 6 Worlds + Endless+
-            </p>
-          </div>
-        )}
+              <div className="flex flex-wrap items-center justify-center gap-1">
+                {currentLevelItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex h-7 w-7 items-center justify-center rounded-[2px] border bg-[#1C1108]/90"
+                    style={{
+                      borderColor:
+                        hud.currentItemId === item.id
+                          ? item.palette.light
+                          : item.isBonusOnly
+                            ? '#8C6D24'
+                            : '#3C2615',
+                    }}
+                  >
+                    {itemIcons[item.id] && (
+                      <img
+                        src={itemIcons[item.id]}
+                        alt={item.label}
+                        className="pixelated h-5 w-5"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Right-side Collectible Guide (updates automatically with each level) */}
         {showRightGuide && (
@@ -1289,11 +1363,49 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* Anonymous Feedback Popup + Owner Inbox */}
+      {/* Wide-mode Demo Tour Feature Spotlight Strip (outside board) */}
+      {isDemoTour && !reelFrame && (() => {
+        const feature =
+          DEMO_TOUR_FEATURES[
+            Math.max(0, Math.min(DEMO_TOUR_FEATURES.length - 1, hud.tourWorldIndex - 1))
+          ];
+        return (
+          <div
+            className="mt-2 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))] items-center justify-center gap-2.5 rounded-sm border-2 border-[#1E1208] px-3 py-1.5 text-center"
+            style={{
+              backgroundColor: 'rgba(30, 18, 9, 0.9)',
+              boxShadow: `0 0 0 1px ${hud.accentColor}66`,
+            }}
+          >
+            {feature.showBomb && bombIcons[hud.biome] && (
+              <img
+                src={bombIcons[hud.biome]}
+                alt="Grenade bomb"
+                className="pixelated h-6 w-6 shrink-0"
+              />
+            )}
+            <span
+              className="font-pixel text-[11px] uppercase"
+              style={{ color: hud.accentColor }}
+            >
+              {feature.title}
+            </span>
+            <span className="text-[#FFF6DE]/35" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-retro text-base leading-none text-[#FFF6DE]">
+              {feature.detail}
+            </span>
+          </div>
+        );
+      })()}
+
+      {/* Anonymous Feedback Popup + Private Owner Inbox (?owner=1 or #owner) */}
       {feedbackOpen && (
         <FeedbackModal
           currentLevel={hud.currentLevel}
           frameBg={hud.frameBg}
+          initialTab={feedbackInitialTab}
           onClose={() => setFeedbackOpen(false)}
         />
       )}
