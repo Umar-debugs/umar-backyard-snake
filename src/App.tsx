@@ -88,8 +88,8 @@ const DEMO_TOUR_FEATURES: {
     detail: 'Color-shifting snake, voiced callouts & retro SFX.',
   },
   {
-    title: 'Grenade Bomb Hazards',
-    detail: 'Color-changing bombs guard the food—dodge head & body!',
+    title: 'Watch Out! Grenade Demo',
+    detail: 'Hit a bomb — BOOM! Snake shrinks & score resets Lv 2.',
     showBomb: true,
   },
   {
@@ -97,12 +97,13 @@ const DEMO_TOUR_FEATURES: {
     detail: 'Diverse pixel fans cheer wins, clap & boo misses.',
   },
   {
-    title: '3 Speeds · Walls or Wrap',
-    detail: 'Play Relaxed, Classic, or Brisk—your style, your rules.',
+    title: 'Walls/Wrap & Mobile Pad',
+    detail: '3 speeds, swipes & Slide-to-Steer arrows on phones.',
   },
   {
-    title: 'Slide-to-Steer Mobile Pad',
-    detail: 'Glide between arrows on phones, swipe, or use keys.',
+    title: 'New Bomb Every Level',
+    detail: 'Color-changing bombs guard food—resets only this level!',
+    showBomb: true,
   },
   {
     title: 'World Map + Feedback',

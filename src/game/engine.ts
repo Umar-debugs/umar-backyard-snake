@@ -192,8 +192,10 @@ export class SnakeGameEngine {
   private demoRespawnTimer = 0;
   private demoSpeakCooldown = 0;
   private tourElapsed = 0;
-  private readonly tourWorldDuration = 3.4; // seconds per world (~20.4s full 6-world reel!)
+  private readonly tourWorldDuration = 4.2; // seconds per world (~25.2s full 6-world reel!)
   private tourWorldIndex = 1;
+  private demoBombStaged = false;
+  private demoBombDone = false;
 
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
@@ -654,6 +656,9 @@ export class SnakeGameEngine {
     this.state = 'DEMO_TOUR';
     this.tourElapsed = 0;
     this.tourWorldIndex = 1;
+    this.demoBombStaged = false;
+    this.demoBombDone = false;
+    this.bombs = [];
     this.generateTileMap();
     this.resetCoreEntities(1);
     this.applyLevel(1, true);
@@ -670,6 +675,9 @@ export class SnakeGameEngine {
     this.state = 'TITLE_MENU';
     this.tourElapsed = 0;
     this.tourWorldIndex = 1;
+    this.demoBombStaged = false;
+    this.demoBombDone = false;
+    this.bombs = [];
     this.setupDemoScene();
     this.emitHud(true);
   }
@@ -680,6 +688,9 @@ export class SnakeGameEngine {
     this.state = 'TITLE_MENU';
     this.tourElapsed = 0;
     this.tourWorldIndex = 1;
+    this.demoBombStaged = false;
+    this.demoBombDone = false;
+    this.bombs = [];
     this.setupDemoScene();
     this.emitHud(true);
   }
@@ -810,6 +821,68 @@ export class SnakeGameEngine {
     if (this.state === 'PLAYING') {
       this.audio.playBombSpawn();
     }
+  }
+
+  /**
+   * Stages a clear grenade encounter during Demo Tour (Worlds 2 & 5) so viewers
+   * literally watch the grown snake hit a biome grenade, explode, shrink back to
+   * starter size, and reset the score to the start of the current level.
+   */
+  private stageDemoBombScene(worldIdx: number): void {
+    const midY = Math.floor(GRID_ROWS / 2);
+    const headX = 7;
+    const len = worldIdx === 2 ? 7 : 9;
+    const showcaseDef = this.levelDef.items[0];
+    const pal = showcaseDef ? showcaseDef.palette : SNAKE_BROWN_PALETTE;
+
+    this.activePalette = pal;
+    this.activeItemId = showcaseDef ? showcaseDef.id : null;
+    this.colorWaves = [];
+    this.growPending = 0;
+    this.direction = 'RIGHT';
+    this.inputQueue = [];
+    this.stepAccum = 0;
+    this.score = getScoreThresholdForLevel(worldIdx) + (worldIdx === 2 ? 75 : 140);
+
+    this.snake = [];
+    for (let i = 0; i < len; i++) {
+      const sx = (headX - i + GRID_COLS) % GRID_COLS;
+      const px = (headX - i - 1 + GRID_COLS) % GRID_COLS;
+      this.snake.push({
+        x: sx,
+        y: midY,
+        prevX: px,
+        prevY: midY,
+        palette: pal,
+      });
+    }
+
+    const bombX = headX + 4;
+    const fruitX = headX + 6;
+    this.bombs = [
+      {
+        id: this.nextBombUid++,
+        x: bombX,
+        y: midY,
+        ttl: 9.0,
+        spawnTime: this.elapsed,
+      },
+    ];
+    if (showcaseDef) {
+      this.fruits = [
+        {
+          id: this.nextFruitUid++,
+          x: fruitX,
+          y: midY,
+          def: showcaseDef,
+          isBonus: false,
+          ttl: 999,
+          spawnTime: this.elapsed,
+        },
+      ];
+    }
+    this.audio.playBombSpawn();
+    this.emitHud(true);
   }
 
   private detonateBomb(bombIdx: number): void {
@@ -1102,11 +1175,14 @@ export class SnakeGameEngine {
     }
 
     // Check grenade bomb contact against HEAD or ANY BODY segment!
-    if (this.state === 'PLAYING' && this.bombs.length > 0) {
+    if ((this.state === 'PLAYING' || this.state === 'DEMO_TOUR') && this.bombs.length > 0) {
       const hitBombIdx = this.bombs.findIndex((b) =>
         this.snake.some((seg) => seg.x === b.x && seg.y === b.y),
       );
       if (hitBombIdx !== -1) {
+        if (this.state === 'DEMO_TOUR') {
+          this.demoBombDone = true;
+        }
         this.detonateBomb(hitBombIdx);
         return false;
       }
@@ -1385,10 +1461,24 @@ export class SnakeGameEngine {
         this.itemCounts = {};
       }
       const nextWorldIdx = Math.floor(this.tourElapsed / this.tourWorldDuration) + 1;
+      const worldElapsed = this.tourElapsed % this.tourWorldDuration;
       if (nextWorldIdx !== this.tourWorldIndex) {
         this.tourWorldIndex = nextWorldIdx;
+        this.demoBombStaged = false;
+        this.demoBombDone = false;
+        this.bombs = [];
         this.applyLevel(nextWorldIdx, true);
         this.score = getScoreThresholdForLevel(nextWorldIdx);
+      }
+      // Showcase two real grenade detonations + level resets (Worlds 2 & 5)
+      if (
+        (this.tourWorldIndex === 2 || this.tourWorldIndex === 5) &&
+        !this.demoBombStaged &&
+        !this.demoBombDone &&
+        worldElapsed >= 0.65
+      ) {
+        this.demoBombStaged = true;
+        this.stageDemoBombScene(this.tourWorldIndex);
       }
       if (this.fruits.length === 0) {
         this.spawnPrimaryFruit();
