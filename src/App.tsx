@@ -83,6 +83,7 @@ export default function App() {
   const engineRef = useRef<SnakeGameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Partial<Record<ItemSpriteKey, string>>>({});
+  const [bombIcon, setBombIcon] = useState<string>('');
   const [mapOpen, setMapOpen] = useState(false);
   const [reelFrame, setReelFrame] = useState(true);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
@@ -101,6 +102,7 @@ export default function App() {
       icons[key] = engine.getItemIconUrl(key);
     });
     setItemIcons(icons);
+    setBombIcon(engine.getBombIconUrl());
 
     return () => {
       engine.destroy();
@@ -1089,9 +1091,18 @@ export default function App() {
               })}
             </div>
 
-            {/* Quiet Footer */}
-            <div className="border-t-2 border-[#1E1208] px-3 py-1.5 text-center font-retro text-xs leading-none text-[#D9BD94]">
-              Eat to match snake color
+            {/* Grenade Hazard Legend Footer */}
+            <div className="flex items-center gap-2 border-t-2 border-[#1E1208] bg-[#361714]/90 px-2.5 py-1.5">
+              {bombIcon && (
+                <img
+                  src={bombIcon}
+                  alt="Grenade bomb"
+                  className="pixelated h-5 w-5 shrink-0"
+                />
+              )}
+              <span className="font-retro text-sm leading-none text-[#FFAB91]">
+                Bomb: resets Lv {hud.currentLevel}
+              </span>
             </div>
           </aside>
         )}
@@ -1111,6 +1122,21 @@ export default function App() {
             <span className="font-retro text-sm text-[#E8CFA8]">{hud.levelTheme}</span>
           </div>
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div
+              className="flex shrink-0 items-center gap-1.5 rounded-[3px] border border-[#B71C1C]/80 bg-[#3B1714]/90 px-2 py-1"
+              title="Avoid the grenade — touching it resets this level's score and snake size"
+            >
+              {bombIcon && (
+                <img
+                  src={bombIcon}
+                  alt="Grenade bomb"
+                  className="pixelated h-5 w-5 shrink-0"
+                />
+              )}
+              <span className="font-retro whitespace-nowrap text-base leading-none text-[#FFAB91]">
+                Avoid!
+              </span>
+            </div>
             {currentLevelItems.map((item) => {
               const isLastEaten = hud.currentItemId === item.id;
               const isBonus = Boolean(item.isBonusOnly);

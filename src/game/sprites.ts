@@ -412,6 +412,25 @@ const M_EGG = [
   '................',
 ];
 
+const M_BOMB = [
+  '.......ffyy.....',
+  '......ff.sy.....',
+  '....ooooooo.....',
+  '...oMMMMMMMo.oo.',
+  '...oMlMMMddoo..o',
+  '..oGGGGGGGGoo..o',
+  '..oGlGrrrGGdo.o.',
+  '.oGGlGrrrGGddo..',
+  '.oGGGGGGGGGGdo..',
+  '.oGddGGGGddGdo..',
+  '..oGGGGGGGGdo...',
+  '..oGddGGddGdo...',
+  '...oGddddGdo....',
+  '....oGGGGdo.....',
+  '.....ooooo......',
+  '................',
+];
+
 const M_ALIEN = [
   '................',
   '....oo....oo....',
@@ -730,6 +749,7 @@ export interface BiomeTiles {
 export interface SpriteAtlas {
   items: Record<ItemSpriteKey, HTMLCanvasElement>;
   biomes: Record<BiomeId, BiomeTiles>;
+  bomb: HTMLCanvasElement;
 }
 
 function buildItemCanvas(id: ItemSpriteKey): HTMLCanvasElement {
@@ -1207,9 +1227,26 @@ export function createSpriteAtlas(): SpriteAtlas {
     };
   }
 
-  return { items, biomes };
+  const bombCanvas = createOffscreen();
+  drawMatrix(bombCanvas.ctx, M_BOMB, {
+    o: '#1A1412',
+    G: '#3E4A45',
+    l: '#6F8278',
+    d: '#242B28',
+    M: '#9AA3AB',
+    r: '#E53935',
+    f: '#8D6E63',
+    s: '#FF9800',
+    y: '#FFF176',
+  });
+
+  return { items, biomes, bomb: bombCanvas.canvas };
 }
 
 export function getItemDataUrl(atlas: SpriteAtlas, id: ItemSpriteKey): string {
   return atlas.items[id].toDataURL('image/png');
+}
+
+export function getBombDataUrl(atlas: SpriteAtlas): string {
+  return atlas.bomb.toDataURL('image/png');
 }

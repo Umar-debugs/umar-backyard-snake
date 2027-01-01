@@ -375,4 +375,19 @@ export class RetroAudio {
   public playCornerSave(): void {
     this.tone('triangle', 190, 290, 0.045, 0.055);
   }
+
+  public playBombSpawn(): void {
+    // Brief metallic pin-pull warning tick
+    this.tone('square', 680, 520, 0.045, 0.055, 0);
+    this.tone('triangle', 320, 220, 0.06, 0.05, 0.05);
+  }
+
+  public playExplosion(): void {
+    // Punchy low-end boom + filtered noise blast for grenade detonation
+    this.noiseBurst(0.28, 0.22, 680, 0);
+    this.noiseBurst(0.42, 0.14, 340, 0.05);
+    this.tone('sawtooth', 165, 38, 0.32, 0.16, 0);
+    this.tone('square', 110, 42, 0.22, 0.11, 0.04);
+    this.speakItem('Boom!');
+  }
 }

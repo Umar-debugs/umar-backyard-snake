@@ -1,5 +1,5 @@
 import { RetroAudio } from './audio';
-import { createSpriteAtlas, getItemDataUrl, SpriteAtlas } from './sprites';
+import { createSpriteAtlas, getBombDataUrl, getItemDataUrl, SpriteAtlas } from './sprites';
 import {
   ActiveFruit,
   CollectibleDef,
@@ -56,6 +56,14 @@ interface ColorWave {
   palette: SnakePalette;
   index: number;
   timer: number;
+}
+
+interface ActiveBomb {
+  id: number;
+  x: number;
+  y: number;
+  ttl: number;
+  spawnTime: number;
 }
 
 interface AmbientMote {
@@ -146,6 +154,11 @@ export class SnakeGameEngine {
 
   private fruits: ActiveFruit[] = [];
   private nextFruitUid = 1;
+  private bombs: ActiveBomb[] = [];
+  private nextBombUid = 1;
+  private bombCooldown = 7.5;
+  private bombFlashTimer = 0;
+  private bombIconCache: string | null = null;
   private itemCounts: Partial<Record<ItemSpriteKey, number>> = {};
 
   private activePalette: SnakePalette = SNAKE_BROWN_PALETTE;
@@ -271,6 +284,13 @@ export class SnakeGameEngine {
       this.iconCache[id] = getItemDataUrl(this.atlas, id);
     }
     return this.iconCache[id]!;
+  }
+
+  public getBombIconUrl(): string {
+    if (!this.bombIconCache) {
+      this.bombIconCache = getBombDataUrl(this.atlas);
+    }
+    return this.bombIconCache;
   }
 
   private generateTileMap(): void {
@@ -491,6 +511,8 @@ export class SnakeGameEngine {
       }
 
       this.fruits = [];
+      this.bombs = [];
+      this.bombCooldown = 7 + Math.random() * 4;
       this.spawnPrimaryFruit();
       if (this.state === 'DEMO_TOUR') {
         this.spawnBonusFruit(true);
@@ -527,6 +549,9 @@ export class SnakeGameEngine {
     this.wallGraceTimer = 0;
     this.growPending = 0;
     this.fruits = [];
+    this.bombs = [];
+    this.bombCooldown = 6.5 + Math.random() * 4;
+    this.bombFlashTimer = 0;
     this.itemCounts = {};
     this.score = getScoreThresholdForLevel(startLevel);
     this.isNewHighScore = false;
@@ -699,6 +724,7 @@ export class SnakeGameEngine {
     const occupied = new Set<string>();
     for (const seg of this.snake) occupied.add(`${seg.x},${seg.y}`);
     for (const f of this.fruits) occupied.add(`${f.x},${f.y}`);
+    for (const b of this.bombs) occupied.add(`${b.x},${b.y}`);
 
     const free: Point[] = [];
     for (let y = 0; y < GRID_ROWS; y++) {
@@ -708,6 +734,112 @@ export class SnakeGameEngine {
     }
     if (free.length === 0) return null;
     return free[Math.floor(Math.random() * free.length)];
+  }
+
+  private findFreeBombCell(): Point | null {
+    const head = this.snake[0];
+    const occupied = new Set<string>();
+    for (const seg of this.snake) occupied.add(`${seg.x},${seg.y}`);
+    for (const f of this.fruits) occupied.add(`${f.x},${f.y}`);
+    for (const b of this.bombs) occupied.add(`${b.x},${b.y}`);
+
+    const free: Point[] = [];
+    for (let y = 0; y < GRID_ROWS; y++) {
+      for (let x = 0; x < GRID_COLS; x++) {
+        if (occupied.has(`${x},${y}`)) continue;
+        // Keep safe distance from snake head so spawn never feels unfair
+        const dist = Math.abs(x - head.x) + Math.abs(y - head.y);
+        if (dist < 4) continue;
+        free.push({ x, y });
+      }
+    }
+    if (free.length === 0) return null;
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
+  private spawnBomb(): void {
+    const cell = this.findFreeBombCell();
+    if (!cell) return;
+    this.bombs.push({
+      id: this.nextBombUid++,
+      x: cell.x,
+      y: cell.y,
+      ttl: 9.0,
+      spawnTime: this.elapsed,
+    });
+    if (this.state === 'PLAYING') {
+      this.audio.playBombSpawn();
+    }
+  }
+
+  private detonateBomb(bombIdx: number): void {
+    const bomb = this.bombs.splice(bombIdx, 1)[0];
+    const bx = (bomb.x + this.playOffset + 0.5) * TILE_PX;
+    const by = (bomb.y + this.playOffset + 0.5) * TILE_PX;
+
+    // Dramatic fiery pixel explosion burst
+    this.spawnBurst(
+      bx,
+      by,
+      {
+        ...SNAKE_BROWN_PALETTE,
+        particle: '#FF5722',
+        particleAlt: '#FFD54F',
+      },
+      26,
+    );
+    this.spawnBurst(
+      bx,
+      by,
+      {
+        ...SNAKE_BROWN_PALETTE,
+        particle: '#3E2723',
+        particleAlt: '#FFAB40',
+      },
+      12,
+    );
+
+    this.hitstopTimer = 0.06;
+    this.shakeTime = 0.34;
+    this.shakeMag = 4.5;
+    this.bombFlashTimer = 0.34;
+    this.crowdMood = 'BOO';
+    this.crowdTimer = 2.0;
+    this.audio.playExplosion();
+
+    // Reset snake size & score to the start of the CURRENT level (keep current level!)
+    const levelStartScore = getScoreThresholdForLevel(this.currentLevel);
+    this.score = levelStartScore;
+    this.activePalette = SNAKE_BROWN_PALETTE;
+    this.activeItemId = null;
+    this.colorWaves = [];
+    this.growPending = 0;
+    this.inputQueue = [];
+    this.direction = 'RIGHT';
+    this.stepAccum = 0;
+    this.chompTimer = 0;
+    this.biteFlashTimer = 0;
+    this.bombCooldown = 8.5 + Math.random() * 4.5;
+
+    const startX = Math.floor(GRID_COLS / 2) - 1;
+    const startY = Math.floor(GRID_ROWS / 2);
+    this.snake = [
+      { x: startX, y: startY, prevX: startX - 1, prevY: startY, palette: SNAKE_BROWN_PALETTE },
+      { x: startX - 1, y: startY, prevX: startX - 2, prevY: startY, palette: SNAKE_BROWN_PALETTE },
+      { x: startX - 2, y: startY, prevX: startX - 3, prevY: startY, palette: SNAKE_BROWN_PALETTE },
+      { x: startX - 3, y: startY, prevX: startX - 4, prevY: startY, palette: SNAKE_BROWN_PALETTE },
+    ];
+
+    // Ensure no fruit overlaps the freshly reset starter snake
+    this.fruits = this.fruits.filter(
+      (f) => !this.snake.some((seg) => seg.x === f.x && seg.y === f.y),
+    );
+    if (!this.fruits.some((f) => !f.isBonus)) {
+      this.spawnPrimaryFruit();
+    }
+
+    this.spawnFloatingText(bx, by - 8, `BOOM! LV ${this.currentLevel} RESET`, '#FFAB40');
+    this.emitHud(true);
   }
 
   private pickItemDef(bonusOnly: boolean): CollectibleDef {
@@ -929,6 +1061,17 @@ export class SnakeGameEngine {
       this.growPending--;
     }
 
+    // Check grenade bomb contact against HEAD or ANY BODY segment!
+    if (this.state === 'PLAYING' && this.bombs.length > 0) {
+      const hitBombIdx = this.bombs.findIndex((b) =>
+        this.snake.some((seg) => seg.x === b.x && seg.y === b.y),
+      );
+      if (hitBombIdx !== -1) {
+        this.detonateBomb(hitBombIdx);
+        return false;
+      }
+    }
+
     const eatenIdx = this.fruits.findIndex((f) => f.x === nx && f.y === ny);
     if (eatenIdx !== -1) {
       const eaten = this.fruits.splice(eatenIdx, 1)[0];
@@ -1087,6 +1230,7 @@ export class SnakeGameEngine {
 
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
     if (this.biomeFlashTimer > 0) this.biomeFlashTimer = Math.max(0, this.biomeFlashTimer - dt);
+    if (this.bombFlashTimer > 0) this.bombFlashTimer = Math.max(0, this.bombFlashTimer - dt);
 
     if (this.levelUpTimer > 0) {
       this.levelUpTimer -= dt;
@@ -1173,6 +1317,25 @@ export class SnakeGameEngine {
           }
         }
       }
+
+      // Periodically spawn a grenade bomb hazard between rounds (max 1 active at a time)
+      if (this.bombs.length === 0) {
+        if (this.fruitsEaten >= 1) {
+          this.bombCooldown -= dt;
+          if (this.bombCooldown <= 0) {
+            this.spawnBomb();
+            this.bombCooldown = 7.5 + Math.random() * 5;
+          }
+        }
+      } else {
+        for (let i = this.bombs.length - 1; i >= 0; i--) {
+          const b = this.bombs[i];
+          b.ttl -= dt;
+          if (b.ttl <= 0) {
+            this.bombs.splice(i, 1);
+          }
+        }
+      }
     } else if (this.state === 'DEMO_TOUR') {
       if (this.demoSpeakCooldown > 0) {
         this.demoSpeakCooldown = Math.max(0, this.demoSpeakCooldown - dt);
@@ -1249,6 +1412,10 @@ export class SnakeGameEngine {
       this.renderFruit(ctx, fruit);
     }
 
+    for (const bomb of this.bombs) {
+      this.renderBomb(ctx, bomb);
+    }
+
     const stepDuration = 1 / this.getCurrentSpeed();
     const alpha =
       this.state === 'GAME_OVER' || this.wallGraceActive
@@ -1290,6 +1457,12 @@ export class SnakeGameEngine {
     // Soft bright shimmer wash on Level Up biome swap
     if (this.biomeFlashTimer > 0) {
       ctx.fillStyle = `rgba(255, 252, 224, ${(this.biomeFlashTimer * 0.55).toFixed(2)})`;
+      ctx.fillRect(0, 0, this.logicalW, this.logicalH);
+    }
+
+    // Brief fiery orange flash on grenade detonation
+    if (this.bombFlashTimer > 0) {
+      ctx.fillStyle = `rgba(255, 87, 34, ${(this.bombFlashTimer * 0.85).toFixed(2)})`;
       ctx.fillRect(0, 0, this.logicalW, this.logicalH);
     }
 
@@ -1418,6 +1591,38 @@ export class SnakeGameEngine {
     const drawX = Math.round((fruit.x + this.playOffset) * TILE_PX);
     const drawY = Math.round((fruit.y + this.playOffset) * TILE_PX + bob - 1);
     ctx.drawImage(sprite, drawX, drawY);
+  }
+
+  private renderBomb(ctx: CanvasRenderingContext2D, bomb: ActiveBomb): void {
+    // Fast warning blink during final 2.2 seconds before fizzling out
+    if (bomb.ttl < 2.2 && Math.floor(this.elapsed * 12) % 2 === 0) return;
+
+    const cx = (bomb.x + this.playOffset + 0.5) * TILE_PX;
+    const cy = (bomb.y + this.playOffset + 0.5) * TILE_PX;
+    const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 9);
+    const wobbleX = Math.sin(this.elapsed * 16 + bomb.id) * 0.45;
+    const bob = Math.sin(this.elapsed * 5 + bomb.id) * 0.7;
+
+    // Pulsing danger halo on ground so grenade pops on every biome
+    ctx.fillStyle = `rgba(255, 68, 48, ${(0.22 + pulse * 0.25).toFixed(2)})`;
+    ctx.fillRect(Math.round(cx - 8), Math.round(cy - 6), 16, 14);
+
+    // Shadow
+    ctx.fillStyle = this.levelDef.shadowColor;
+    ctx.fillRect(Math.round(cx - 5), Math.round(cy + 5), 10, 2);
+
+    const drawX = Math.round((bomb.x + this.playOffset) * TILE_PX + wobbleX);
+    const drawY = Math.round((bomb.y + this.playOffset) * TILE_PX + bob - 1);
+    ctx.drawImage(this.atlas.bomb, drawX, drawY);
+
+    // Live flickering spark at fuse tip
+    const sparkOn = Math.floor(this.elapsed * 18) % 2 === 0;
+    ctx.fillStyle = sparkOn ? '#FFF59D' : '#FF5722';
+    ctx.fillRect(drawX + 10, drawY - (sparkOn ? 1 : 0), sparkOn ? 2 : 1, sparkOn ? 2 : 1);
+    if (sparkOn) {
+      ctx.fillStyle = '#FF3D00';
+      ctx.fillRect(drawX + 12, drawY, 1, 1);
+    }
   }
 
   private drawOrthoBar(
