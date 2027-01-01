@@ -1,9 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   Clapperboard,
   Download,
   Lock,
@@ -17,6 +13,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { SlideDPad } from './components/SlideDPad';
 import { WorldMapModal } from './components/WorldMapModal';
 import { SnakeGameEngine } from './game/engine';
 
@@ -133,6 +130,13 @@ export default function App() {
   const handleDir = (dir: Direction) => {
     engineRef.current?.unlockAudio();
     engineRef.current?.queueDirection(dir);
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(8);
+      }
+    } catch {
+      // Ignore on browsers without vibration support (e.g. iOS Safari)
+    }
   };
 
   const handleDownloadCover = async () => {
@@ -187,7 +191,11 @@ export default function App() {
 
   return (
     <div
-      className="relative flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.6rem,env(safe-area-inset-bottom))] select-none transition-colors duration-700"
+      className={`relative flex h-[100dvh] w-screen flex-col items-center px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] select-none transition-colors duration-700 ${
+        isPlayingOrOverlay && !isDemoTour
+          ? 'justify-start overflow-y-auto lg:justify-center lg:overflow-hidden'
+          : 'justify-center overflow-hidden'
+      }`}
       style={{
         backgroundColor: hud.backdropBg,
         backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 12px, ${hud.backdropBg} 12px, ${hud.backdropBg} 24px)`,
@@ -302,7 +310,7 @@ export default function App() {
 
       {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
       {isPlayingOrOverlay && !isDemoTour && (
-        <div className="z-20 mb-2 flex w-full max-w-[min(95vw,calc((100vh-116px)*4/3))] items-center justify-between gap-2 px-1 sm:mb-2.5 sm:px-0 lg:max-w-[min(96vw,calc((100vh-116px)*4/3+216px))]">
+        <div className="z-20 mb-2 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-230px)*4/3))] items-center justify-between gap-2 sm:mb-2.5 sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]">
           {/* Score & Best */}
           <div
             className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 retro-panel-border sm:gap-3.5 sm:px-3.5"
@@ -411,10 +419,10 @@ export default function App() {
         className={
           showReelChrome
             ? 'relative flex aspect-[9/16] h-[min(calc(100dvh-100px),calc(94vw*16/9))] flex-col items-center justify-between overflow-hidden rounded-[6px] border-4 px-3 py-4 transition-colors duration-700'
-            : `flex w-full items-stretch justify-center gap-3 ${
+            : `flex w-full shrink-0 items-stretch justify-center gap-3 ${
                 hud.state === 'TITLE_MENU'
                   ? 'max-w-[min(96vw,calc((100dvh-44px)*4/3))]'
-                  : 'max-w-[min(96vw,calc((100dvh-230px)*4/3))] sm:max-w-[min(96vw,calc((100dvh-170px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-116px)*4/3+216px))]'
+                  : 'max-w-[min(96vw,calc((100dvh-230px)*4/3))] sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]'
               }`
         }
         style={
@@ -459,9 +467,12 @@ export default function App() {
         )}
 
         <div
-          className={`relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700 ${
+          className={`flex w-full flex-col ${
             showRightGuide ? 'lg:flex-1 lg:min-w-0' : ''
           }`}
+        >
+        <div
+          className="relative w-full aspect-[4/3] overflow-hidden rounded-[4px] border-4 transition-colors duration-700"
           style={{
             borderColor: hud.borderOuter,
             boxShadow: '0 8px 0 rgba(10, 18, 8, 0.55), 0 16px 36px rgba(5, 10, 4, 0.58)',
@@ -472,34 +483,6 @@ export default function App() {
             className="pixelated block h-full w-full touch-none"
             aria-label="Backyard Snake game board"
           />
-
-          {/* Current snake color badge tucked neatly in corner during play */}
-          {hud.state === 'PLAYING' && (
-            <div className="pointer-events-none absolute right-2 bottom-2 flex items-center gap-1.5 rounded-[2px] bg-[#1D1209]/85 px-2 py-0.5">
-              {hud.currentItemId && itemIcons[hud.currentItemId] ? (
-                <img
-                  src={itemIcons[hud.currentItemId]}
-                  alt={hud.currentPaletteName}
-                  className="pixelated h-3.5 w-3.5 shrink-0"
-                />
-              ) : (
-                <span
-                  className="inline-block h-2.5 w-2.5 shrink-0 border border-[#120A04]"
-                  style={{ backgroundColor: hud.currentPaletteBase }}
-                  aria-hidden="true"
-                />
-              )}
-              <span className="font-retro text-sm leading-none text-[#FFF2D4]">
-                {hud.currentPaletteName}
-              </span>
-              <span className="text-[#FFF2D4]/40 md:hidden" aria-hidden="true">
-                ·
-              </span>
-              <span className="font-retro text-sm leading-none text-[#FFE082] md:hidden tabular-nums">
-                Lv {hud.currentLevel}
-              </span>
-            </div>
-          )}
 
           {/* TITLE SCREEN OVERLAY */}
           {hud.state === 'TITLE_MENU' && !mapOpen && (
@@ -938,6 +921,34 @@ export default function App() {
           )}
         </div>
 
+        {/* Desktop current fruit/snake color badge (outside the game screen) */}
+        {hud.state === 'PLAYING' && !isDemoTour && (
+          <div className="mt-1.5 hidden w-full items-center justify-end lg:flex">
+            <div
+              className="flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 retro-panel-border"
+              style={{ backgroundColor: hud.frameBg }}
+            >
+              {hud.currentItemId && itemIcons[hud.currentItemId] ? (
+                <img
+                  src={itemIcons[hud.currentItemId]}
+                  alt={hud.currentPaletteName}
+                  className="pixelated h-4 w-4 shrink-0"
+                />
+              ) : (
+                <span
+                  className="inline-block h-2.5 w-2.5 shrink-0 border border-[#120A04]"
+                  style={{ backgroundColor: hud.currentPaletteBase }}
+                  aria-hidden="true"
+                />
+              )}
+              <span className="font-retro text-base leading-none text-[#FFF2D4]">
+                {hud.currentPaletteName}
+              </span>
+            </div>
+          </div>
+        )}
+        </div>
+
         {/* 9:16 Reel Bottom Showcase Card */}
         {showReelChrome && (
           <div className="flex w-full flex-col items-center gap-2.5">
@@ -1117,14 +1128,35 @@ export default function App() {
       {showRightGuide && !mapOpen && (
         <div
           aria-label={`Level ${hud.currentLevel} collectible guide`}
-          className="mt-2 flex w-full max-w-[680px] flex-col gap-1 rounded-[4px] px-2 py-1.5 retro-panel-border lg:hidden"
+          className="mt-2 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-230px)*4/3))] flex-col gap-1 rounded-[4px] px-2 py-1.5 retro-panel-border sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:hidden"
           style={{ backgroundColor: hud.frameBg }}
         >
-          <div className="flex items-center justify-between px-0.5 text-xs leading-none">
-            <span className="font-pixel uppercase" style={{ color: hud.accentColor }}>
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs leading-none">
+            <span className="font-pixel shrink-0 uppercase" style={{ color: hud.accentColor }}>
               Lv {hud.currentLevel} · {hud.levelShortName}
             </span>
-            <span className="font-retro text-sm text-[#E8CFA8]">{hud.levelTheme}</span>
+            {hud.state === 'PLAYING' ? (
+              <div className="flex min-w-0 items-center gap-1.5">
+                {hud.currentItemId && itemIcons[hud.currentItemId] ? (
+                  <img
+                    src={itemIcons[hud.currentItemId]}
+                    alt={hud.currentPaletteName}
+                    className="pixelated h-3.5 w-3.5 shrink-0"
+                  />
+                ) : (
+                  <span
+                    className="inline-block h-2.5 w-2.5 shrink-0 border border-[#120A04]"
+                    style={{ backgroundColor: hud.currentPaletteBase }}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="font-retro truncate text-sm leading-none text-[#FFF2D4]">
+                  {hud.currentPaletteName}
+                </span>
+              </div>
+            ) : (
+              <span className="font-retro truncate text-sm text-[#E8CFA8]">{hud.levelTheme}</span>
+            )}
           </div>
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <div
@@ -1187,63 +1219,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Compact Touch D-Pad (mobile / narrow viewports during active play) */}
+      {/* Slide-to-Steer Touch D-Pad (mobile / narrow viewports during active play) */}
       {hud.state === 'PLAYING' && !mapOpen && (
-        <div
-          className="mt-2.5 grid touch-none grid-cols-3 grid-rows-3 gap-2 md:hidden"
-          aria-label="Direction controls"
-        >
-          <div />
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleDir('UP');
-            }}
-            aria-label="Move up"
-            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
-            style={{ backgroundColor: hud.frameBg }}
-          >
-            <ArrowUp className="h-6 w-6" />
-          </button>
-          <div />
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleDir('LEFT');
-            }}
-            aria-label="Move left"
-            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
-            style={{ backgroundColor: hud.frameBg }}
-          >
-            <ArrowLeft className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleDir('DOWN');
-            }}
-            aria-label="Move down"
-            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
-            style={{ backgroundColor: hud.frameBg }}
-          >
-            <ArrowDown className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              handleDir('RIGHT');
-            }}
-            aria-label="Move right"
-            className="flex h-14 w-14 touch-none items-center justify-center rounded-sm text-[#FFF3D6] retro-panel-border active:translate-y-0.5"
-            style={{ backgroundColor: hud.frameBg }}
-          >
-            <ArrowRight className="h-6 w-6" />
-          </button>
-        </div>
+        <SlideDPad frameBg={hud.frameBg} onDirection={handleDir} />
       )}
 
       {/* Reliable Reel Cover Preview & Download Modal */}
