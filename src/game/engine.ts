@@ -1204,9 +1204,6 @@ export class SnakeGameEngine {
         this.spawnPrimaryFruit();
       }
     } else if (!fruit.isBonus) {
-      // Clear any bomb that was guarding the previous fruit so new bombs always stay 3-5 cells from the active fruit
-      this.bombs = [];
-      this.bombCooldown = 2.0 + Math.random() * 2.5;
       this.spawnPrimaryFruit();
     }
   }
