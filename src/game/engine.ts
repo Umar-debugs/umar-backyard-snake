@@ -77,19 +77,25 @@ interface AmbientMote {
 
 type CrowdMood = 'IDLE' | 'CHEER_SMALL' | 'CLAP' | 'BOO';
 
+type HairStyle = 'SHORT' | 'LONG' | 'BOB' | 'PONYTAIL' | 'HIJAB';
+
 interface Spectator {
   x: number;
   y: number;
   side: 'TOP' | 'BOTTOM' | 'LEFT' | 'RIGHT';
   skin: string;
   hair: string;
+  hairStyle: HairStyle;
   shirt: string;
   hatColor: string | null;
+  accessoryColor: string | null;
   phase: number;
 }
 
 const SKIN_TONES = ['#F5CFA0', '#E8B884', '#C9905B', '#9E683B', '#734726'];
 const HAIR_COLORS = ['#2E1C0E', '#5E3818', '#B87A28', '#8A331C', '#1F1B1A', '#C4AE8B'];
+const FEMALE_STYLES: HairStyle[] = ['LONG', 'BOB', 'PONYTAIL', 'HIJAB'];
+const BOW_COLORS = ['#FF6FA5', '#FFD94D', '#7CE8FF', '#FF8F5A', '#C39BFF', '#F2EDE4'];
 const SHIRT_COLORS = [
   '#D9413B',
   '#3B78D9',
@@ -317,16 +323,29 @@ export class SnakeGameEngine {
   private generateSpectators(): void {
     const list: Spectator[] = [];
     const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
-    const makePerson = (x: number, y: number, side: Spectator['side']): Spectator => ({
-      x,
-      y,
-      side,
-      skin: pick(SKIN_TONES),
-      hair: pick(HAIR_COLORS),
-      shirt: pick(SHIRT_COLORS),
-      hatColor: Math.random() < 0.3 ? pick(HAT_COLORS) : null,
-      phase: Math.random() * Math.PI * 2,
-    });
+    const makePerson = (x: number, y: number, side: Spectator['side']): Spectator => {
+      const isFemale = Math.random() < 0.5;
+      const hairStyle: HairStyle = isFemale ? pick(FEMALE_STYLES) : 'SHORT';
+      const hatColor = !isFemale && Math.random() < 0.35 ? pick(HAT_COLORS) : null;
+      const accessoryColor =
+        hairStyle === 'HIJAB'
+          ? pick(BOW_COLORS)
+          : isFemale && Math.random() < 0.65
+            ? pick(BOW_COLORS)
+            : null;
+      return {
+        x,
+        y,
+        side,
+        skin: pick(SKIN_TONES),
+        hair: pick(HAIR_COLORS),
+        hairStyle,
+        shirt: pick(SHIRT_COLORS),
+        hatColor,
+        accessoryColor,
+        phase: Math.random() * Math.PI * 2,
+      };
+    };
 
     // Top row standing outside north wall
     for (let x = 2; x < GRID_COLS + 2; x++) {
@@ -1549,11 +1568,46 @@ export class SnakeGameEngine {
       ctx.fillStyle = sp.skin;
       ctx.fillRect(cx - 2, cy - 5, 4, 4);
 
-      // Hair or cap
-      ctx.fillStyle = sp.hatColor || sp.hair;
-      ctx.fillRect(cx - 2, cy - 6, 4, 2);
-      if (sp.hatColor) {
-        ctx.fillRect(cx - 3, cy - 5, 6, 1);
+      // Hairstyle / headwear variety (male & female spectators)
+      if (sp.hairStyle === 'LONG') {
+        ctx.fillStyle = sp.hair;
+        ctx.fillRect(cx - 3, cy - 6, 6, 2);
+        ctx.fillRect(cx - 4, cy - 5, 2, 6);
+        ctx.fillRect(cx + 2, cy - 5, 2, 6);
+        if (sp.accessoryColor) {
+          ctx.fillStyle = sp.accessoryColor;
+          ctx.fillRect(cx + 1, cy - 7, 2, 2);
+        }
+      } else if (sp.hairStyle === 'BOB') {
+        ctx.fillStyle = sp.hair;
+        ctx.fillRect(cx - 3, cy - 6, 6, 2);
+        ctx.fillRect(cx - 3, cy - 5, 1, 4);
+        ctx.fillRect(cx + 2, cy - 5, 1, 4);
+        if (sp.accessoryColor) {
+          ctx.fillStyle = sp.accessoryColor;
+          ctx.fillRect(cx - 2, cy - 6, 4, 1);
+        }
+      } else if (sp.hairStyle === 'PONYTAIL') {
+        ctx.fillStyle = sp.hair;
+        ctx.fillRect(cx - 2, cy - 6, 4, 2);
+        ctx.fillRect(cx - 3, cy - 5, 1, 2);
+        ctx.fillRect(cx + 2, cy - 5, 1, 2);
+        // Side ponytail / puff
+        ctx.fillRect(cx + 3, cy - 6, 2, 3);
+        ctx.fillStyle = sp.accessoryColor || '#FF6FA5';
+        ctx.fillRect(cx + 2, cy - 6, 1, 2);
+      } else if (sp.hairStyle === 'HIJAB') {
+        ctx.fillStyle = sp.accessoryColor || '#E86B9B';
+        ctx.fillRect(cx - 3, cy - 6, 6, 2);
+        ctx.fillRect(cx - 4, cy - 5, 2, 5);
+        ctx.fillRect(cx + 2, cy - 5, 2, 5);
+        ctx.fillRect(cx - 3, cy - 1, 6, 2);
+      } else {
+        ctx.fillStyle = sp.hatColor || sp.hair;
+        ctx.fillRect(cx - 2, cy - 6, 4, 2);
+        if (sp.hatColor) {
+          ctx.fillRect(cx - 3, cy - 5, 6, 1);
+        }
       }
 
       // Eyes
