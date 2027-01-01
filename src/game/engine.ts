@@ -2,6 +2,7 @@ import { RetroAudio } from './audio';
 import { createSpriteAtlas, getBombDataUrl, getItemDataUrl, SpriteAtlas } from './sprites';
 import {
   ActiveFruit,
+  BiomeId,
   CollectibleDef,
   DIFFICULTY_CONFIGS,
   Difficulty,
@@ -156,9 +157,9 @@ export class SnakeGameEngine {
   private nextFruitUid = 1;
   private bombs: ActiveBomb[] = [];
   private nextBombUid = 1;
-  private bombCooldown = 7.5;
+  private bombCooldown = 3.0;
   private bombFlashTimer = 0;
-  private bombIconCache: string | null = null;
+  private bombIconCache: Partial<Record<BiomeId, string>> = {};
   private itemCounts: Partial<Record<ItemSpriteKey, number>> = {};
 
   private activePalette: SnakePalette = SNAKE_BROWN_PALETTE;
@@ -286,11 +287,11 @@ export class SnakeGameEngine {
     return this.iconCache[id]!;
   }
 
-  public getBombIconUrl(): string {
-    if (!this.bombIconCache) {
-      this.bombIconCache = getBombDataUrl(this.atlas);
+  public getBombIconUrl(biome: BiomeId): string {
+    if (!this.bombIconCache[biome]) {
+      this.bombIconCache[biome] = getBombDataUrl(this.atlas, biome);
     }
-    return this.bombIconCache;
+    return this.bombIconCache[biome]!;
   }
 
   private generateTileMap(): void {
@@ -512,7 +513,7 @@ export class SnakeGameEngine {
 
       this.fruits = [];
       this.bombs = [];
-      this.bombCooldown = 7 + Math.random() * 4;
+      this.bombCooldown = 2.5 + Math.random() * 1.5;
       this.spawnPrimaryFruit();
       if (this.state === 'DEMO_TOUR') {
         this.spawnBonusFruit(true);
@@ -550,7 +551,7 @@ export class SnakeGameEngine {
     this.growPending = 0;
     this.fruits = [];
     this.bombs = [];
-    this.bombCooldown = 6.5 + Math.random() * 4;
+    this.bombCooldown = 2.5 + Math.random() * 1.5;
     this.bombFlashTimer = 0;
     this.itemCounts = {};
     this.score = getScoreThresholdForLevel(startLevel);
@@ -839,7 +840,7 @@ export class SnakeGameEngine {
     this.stepAccum = 0;
     this.chompTimer = 0;
     this.biteFlashTimer = 0;
-    this.bombCooldown = 8.5 + Math.random() * 4.5;
+    this.bombCooldown = 3.5 + Math.random() * 1.5;
 
     const startX = Math.floor(GRID_COLS / 2) - 1;
     const startY = Math.floor(GRID_ROWS / 2);
@@ -1338,22 +1339,20 @@ export class SnakeGameEngine {
         }
       }
 
-      // Periodically spawn a grenade bomb hazard between rounds (max 1 active at a time)
-      if (this.bombs.length === 0) {
-        if (this.fruitsEaten >= 1) {
-          this.bombCooldown -= dt;
-          if (this.bombCooldown <= 0) {
-            this.spawnBomb();
-            this.bombCooldown = 7.5 + Math.random() * 5;
-          }
+      // Spawn grenade bomb hazards ~3x more often (1 active on Lv 1-2, up to 2 on Lv 3+)
+      for (let i = this.bombs.length - 1; i >= 0; i--) {
+        const b = this.bombs[i];
+        b.ttl -= dt;
+        if (b.ttl <= 0) {
+          this.bombs.splice(i, 1);
         }
-      } else {
-        for (let i = this.bombs.length - 1; i >= 0; i--) {
-          const b = this.bombs[i];
-          b.ttl -= dt;
-          if (b.ttl <= 0) {
-            this.bombs.splice(i, 1);
-          }
+      }
+      const maxBombs = this.currentLevel >= 3 ? 2 : 1;
+      if (this.bombs.length < maxBombs && this.fruitsEaten >= 1) {
+        this.bombCooldown -= dt;
+        if (this.bombCooldown <= 0) {
+          this.spawnBomb();
+          this.bombCooldown = 2.2 + Math.random() * 1.6;
         }
       }
     } else if (this.state === 'DEMO_TOUR') {
@@ -1633,7 +1632,16 @@ export class SnakeGameEngine {
 
     const drawX = Math.round((bomb.x + this.playOffset) * TILE_PX + wobbleX);
     const drawY = Math.round((bomb.y + this.playOffset) * TILE_PX + bob - 1);
-    ctx.drawImage(this.atlas.bomb, drawX, drawY);
+    ctx.drawImage(this.atlas.bombs[this.levelDef.biome], drawX, drawY);
+
+    // Subtle pulsing danger border corners so every biome's bomb clearly reads as a hazard
+    if (pulse > 0.45) {
+      ctx.fillStyle = '#FF3D00';
+      ctx.fillRect(drawX - 1, drawY - 1, 2, 1);
+      ctx.fillRect(drawX + 15, drawY - 1, 2, 1);
+      ctx.fillRect(drawX - 1, drawY + 15, 2, 1);
+      ctx.fillRect(drawX + 15, drawY + 15, 2, 1);
+    }
 
     // Live flickering spark at fuse tip
     const sparkOn = Math.floor(this.elapsed * 18) % 2 === 0;

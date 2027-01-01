@@ -23,6 +23,7 @@ import { SnakeGameEngine } from './game/engine';
 const REEL_COVER_URL = './snake-reel-cover.jpg';
 import {
   ALL_COLLECTIBLES,
+  BiomeId,
   DIFFICULTY_CONFIGS,
   Difficulty,
   Direction,
@@ -46,7 +47,7 @@ const INITIAL_HUD: HudSnapshot = {
   levelShortName: 'Backyard',
   levelTheme: 'Orchard Fruits',
   levelStartScore: 0,
-  levelNextScore: 150,
+  levelNextScore: 300,
   nextLevelName: 'Beach',
   biome: 'backyard',
   frameBg: '#5E381B',
@@ -83,7 +84,7 @@ export default function App() {
   const engineRef = useRef<SnakeGameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [itemIcons, setItemIcons] = useState<Partial<Record<ItemSpriteKey, string>>>({});
-  const [bombIcon, setBombIcon] = useState<string>('');
+  const [bombIcons, setBombIcons] = useState<Partial<Record<BiomeId, string>>>({});
   const [mapOpen, setMapOpen] = useState(false);
   const [reelFrame, setReelFrame] = useState(true);
   const [coverModalOpen, setCoverModalOpen] = useState(false);
@@ -102,7 +103,11 @@ export default function App() {
       icons[key] = engine.getItemIconUrl(key);
     });
     setItemIcons(icons);
-    setBombIcon(engine.getBombIconUrl());
+    const bIcons: Partial<Record<BiomeId, string>> = {};
+    LEVEL_DEFS.forEach((lvl) => {
+      bIcons[lvl.biome] = engine.getBombIconUrl(lvl.biome);
+    });
+    setBombIcons(bIcons);
 
     return () => {
       engine.destroy();
@@ -1093,9 +1098,9 @@ export default function App() {
 
             {/* Grenade Hazard Legend Footer */}
             <div className="flex items-center gap-2 border-t-2 border-[#1E1208] bg-[#361714]/90 px-2.5 py-1.5">
-              {bombIcon && (
+              {bombIcons[hud.biome] && (
                 <img
-                  src={bombIcon}
+                  src={bombIcons[hud.biome]}
                   alt="Grenade bomb"
                   className="pixelated h-5 w-5 shrink-0"
                 />
@@ -1126,9 +1131,9 @@ export default function App() {
               className="flex shrink-0 items-center gap-1.5 rounded-[3px] border border-[#B71C1C]/80 bg-[#3B1714]/90 px-2 py-1"
               title="Avoid the grenade — touching it resets this level's score and snake size"
             >
-              {bombIcon && (
+              {bombIcons[hud.biome] && (
                 <img
-                  src={bombIcon}
+                  src={bombIcons[hud.biome]}
                   alt="Grenade bomb"
                   className="pixelated h-5 w-5 shrink-0"
                 />

@@ -203,7 +203,7 @@ export const LEVEL_DEFS: LevelDef[] = [
     inspiration: 'Classic Retro Meadow',
     collectibleTheme: 'Orchard Fruits',
     minScore: 0,
-    nextScore: 150,
+    nextScore: 300,
     pointMultiplier: 1,
     speedBonus: 0,
     backdropBg: '#2E5420',
@@ -366,8 +366,8 @@ export const LEVEL_DEFS: LevelDef[] = [
     shortName: 'Beach',
     inspiration: 'Coastal Island Shores',
     collectibleTheme: 'Ocean Treasures',
-    minScore: 150,
-    nextScore: 350,
+    minScore: 300,
+    nextScore: 700,
     pointMultiplier: 1.25,
     speedBonus: 0.4,
     backdropBg: '#17627A',
@@ -530,8 +530,8 @@ export const LEVEL_DEFS: LevelDef[] = [
     shortName: 'Forest',
     inspiration: 'Amber Woodland Trail',
     collectibleTheme: 'Forest Foraging',
-    minScore: 350,
-    nextScore: 600,
+    minScore: 700,
+    nextScore: 1200,
     pointMultiplier: 1.5,
     speedBonus: 0.8,
     backdropBg: '#4A2B18',
@@ -694,8 +694,8 @@ export const LEVEL_DEFS: LevelDef[] = [
     shortName: 'Cavern',
     inspiration: 'Subterranean Gem Mines',
     collectibleTheme: 'Gems & Ores',
-    minScore: 600,
-    nextScore: 900,
+    minScore: 1200,
+    nextScore: 1800,
     pointMultiplier: 1.75,
     speedBonus: 1.15,
     backdropBg: '#181E2E',
@@ -858,8 +858,8 @@ export const LEVEL_DEFS: LevelDef[] = [
     shortName: 'Nether',
     inspiration: 'Lava Fortress Depths',
     collectibleTheme: 'Fire Relics',
-    minScore: 900,
-    nextScore: 1250,
+    minScore: 1800,
+    nextScore: 2500,
     pointMultiplier: 2.0,
     speedBonus: 1.5,
     backdropBg: '#2B0D0F',
@@ -1022,8 +1022,8 @@ export const LEVEL_DEFS: LevelDef[] = [
     shortName: 'Cosmos',
     inspiration: 'Starfield Retro Galaxy',
     collectibleTheme: 'Space Relics',
-    minScore: 1250,
-    nextScore: 1700,
+    minScore: 2500,
+    nextScore: 3400,
     pointMultiplier: 2.5,
     speedBonus: 1.85,
     backdropBg: '#0B1024',
@@ -1216,7 +1216,7 @@ export function getScoreThresholdForLevel(levelNum: number): number {
   if (levelNum <= 1) return 0;
   if (levelNum <= LEVEL_DEFS.length) return LEVEL_DEFS[levelNum - 1].minScore;
   const extra = levelNum - LEVEL_DEFS.length;
-  return 1250 + extra * 450 + Math.floor((extra * (extra - 1)) / 2) * 100;
+  return 2500 + extra * 900 + Math.floor((extra * (extra - 1)) / 2) * 200;
 }
 
 export interface LevelUpBanner {

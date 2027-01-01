@@ -164,7 +164,7 @@ export function WorldMapModal({
                 Endless+ Mode · Lv 7 and Beyond
               </div>
               <p className="mt-0.5 font-retro text-base leading-snug text-[#D6CCF2]">
-                Pass 1,700 pts in Cosmic Arcade to loop infinitely through faster remixed worlds with bonus score multipliers!
+                Pass 3,400 pts in Cosmic Arcade to loop infinitely through faster remixed worlds with bonus score multipliers!
               </p>
             </div>
             {highScore > 0 && (

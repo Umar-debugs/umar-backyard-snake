@@ -749,7 +749,7 @@ export interface BiomeTiles {
 export interface SpriteAtlas {
   items: Record<ItemSpriteKey, HTMLCanvasElement>;
   biomes: Record<BiomeId, BiomeTiles>;
-  bomb: HTMLCanvasElement;
+  bombs: Record<BiomeId, HTMLCanvasElement>;
 }
 
 function buildItemCanvas(id: ItemSpriteKey): HTMLCanvasElement {
@@ -1227,26 +1227,95 @@ export function createSpriteAtlas(): SpriteAtlas {
     };
   }
 
-  const bombCanvas = createOffscreen();
-  drawMatrix(bombCanvas.ctx, M_BOMB, {
-    o: '#1A1412',
-    G: '#3E4A45',
-    l: '#6F8278',
-    d: '#242B28',
-    M: '#9AA3AB',
-    r: '#E53935',
-    f: '#8D6E63',
-    s: '#FF9800',
-    y: '#FFF176',
-  });
+  const bombPalettes: Record<BiomeId, Record<string, string>> = {
+    // Lv 1 Backyard (bright green grass) -> Charcoal iron + crimson danger band
+    backyard: {
+      o: '#14110F',
+      G: '#343C42',
+      l: '#63717B',
+      d: '#1E2326',
+      M: '#9FAAB3',
+      r: '#E53935',
+      f: '#8D6E63',
+      s: '#FF9800',
+      y: '#FFF176',
+    },
+    // Lv 2 Beach (golden sand) -> Deep midnight navy + neon coral danger band
+    beach: {
+      o: '#101424',
+      G: '#243B6E',
+      l: '#4E72B8',
+      d: '#172548',
+      M: '#B8C4D9',
+      r: '#FF2E63',
+      f: '#8D6E63',
+      s: '#FF9800',
+      y: '#FFF176',
+    },
+    // Lv 3 Autumn (warm orange/brown leaves) -> Dark emerald-teal + vivid crimson band
+    autumn: {
+      o: '#0B1A19',
+      G: '#1D4D4A',
+      l: '#3F857F',
+      d: '#12302E',
+      M: '#B0C4C2',
+      r: '#FF3B30',
+      f: '#A1887F',
+      s: '#FFAB00',
+      y: '#FFFF8D',
+    },
+    // Lv 4 Cavern (dark blue-gray stone) -> Fiery rust-crimson + bright gold hazard band
+    cavern: {
+      o: '#1F0909',
+      G: '#8E2424',
+      l: '#CC4B4B',
+      d: '#571212',
+      M: '#D7CCC8',
+      r: '#FFD600',
+      f: '#BCAAA4',
+      s: '#FF6D00',
+      y: '#FFFFFF',
+    },
+    // Lv 5 Nether (dark lava/red floor) -> Stark steel-white + bold blood-red danger band
+    nether: {
+      o: '#1A080A',
+      G: '#CFD8DC',
+      l: '#FFFFFF',
+      d: '#809199',
+      M: '#ECEFF1',
+      r: '#D50000',
+      f: '#FF8A65',
+      s: '#FFD600',
+      y: '#FFFFFF',
+    },
+    // Lv 6 Cosmic (deep indigo/purple space) -> High-vis hazard yellow + crisp red band
+    cosmic: {
+      o: '#1A1208',
+      G: '#F9A825',
+      l: '#FFE066',
+      d: '#C17900',
+      M: '#CFD8DC',
+      r: '#FF1744',
+      f: '#A1887F',
+      s: '#00E5FF',
+      y: '#FFFFFF',
+    },
+  };
 
-  return { items, biomes, bomb: bombCanvas.canvas };
+  const bombs = {} as Record<BiomeId, HTMLCanvasElement>;
+  for (const biome of biomeIds) {
+    const bc = createOffscreen();
+    drawMatrix(bc.ctx, M_BOMB, bombPalettes[biome]);
+    bombs[biome] = bc.canvas;
+  }
+
+  return { items, biomes, bombs };
 }
 
 export function getItemDataUrl(atlas: SpriteAtlas, id: ItemSpriteKey): string {
   return atlas.items[id].toDataURL('image/png');
 }
 
-export function getBombDataUrl(atlas: SpriteAtlas): string {
-  return atlas.bomb.toDataURL('image/png');
+export function getBombDataUrl(atlas: SpriteAtlas, biome: BiomeId): string {
+  return atlas.bombs[biome].toDataURL('image/png');
 }
