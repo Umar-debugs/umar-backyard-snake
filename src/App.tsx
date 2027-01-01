@@ -193,6 +193,30 @@ export default function App() {
         backgroundImage: `repeating-linear-gradient(45deg, ${hud.backdropStripe} 0px, ${hud.backdropStripe} 12px, ${hud.backdropBg} 12px, ${hud.backdropBg} 24px)`,
       }}
     >
+      {/* Non-blocking LEVEL UP Celebration Banner (outside the game box) */}
+      {(hud.state === 'PLAYING' || (isDemoTour && !reelFrame)) && hud.levelUpBanner && (
+        <div className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-40 flex justify-center px-3">
+          <div
+            className="flex flex-col items-center rounded-[3px] border-[3px] border-[#1F1208] px-4 py-1.5 text-center shadow-lg"
+            style={{
+              backgroundColor: 'rgba(30, 18, 9, 0.94)',
+              boxShadow: `0 0 0 2px ${hud.accentColor}, 0 6px 0 rgba(0,0,0,0.45)`,
+            }}
+          >
+            <span
+              className="font-pixel text-xs sm:text-sm"
+              style={{ color: hud.accentColor }}
+            >
+              Level {hud.levelUpBanner.level} · {hud.levelUpBanner.name}
+            </span>
+            <span className="font-retro mt-0.5 text-sm leading-none text-[#FFF2D4] sm:text-base">
+              Collect {hud.levelUpBanner.collectibleTheme}
+              {hud.levelUpBanner.isEndless ? ' (Endless+ Speed!)' : ''}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* Compact Reel Controls Bar (visible during Demo Tour) */}
       {isDemoTour && (
         <div className="z-20 mb-2 flex w-full max-w-[680px] flex-wrap items-center justify-center gap-1.5 px-1 sm:justify-between sm:gap-2">
@@ -474,30 +498,6 @@ export default function App() {
               <span className="font-retro text-sm leading-none text-[#FFE082] md:hidden tabular-nums">
                 Lv {hud.currentLevel}
               </span>
-            </div>
-          )}
-
-          {/* Non-blocking LEVEL UP Celebration Banner */}
-          {(hud.state === 'PLAYING' || (isDemoTour && !reelFrame)) && hud.levelUpBanner && (
-            <div className="pointer-events-none absolute inset-x-0 top-5 z-20 flex justify-center px-3">
-              <div
-                className="flex flex-col items-center rounded-[3px] border-[3px] border-[#1F1208] px-5 py-2 text-center shadow-lg"
-                style={{
-                  backgroundColor: 'rgba(30, 18, 9, 0.92)',
-                  boxShadow: `0 0 0 2px ${hud.accentColor}, 0 6px 0 rgba(0,0,0,0.45)`,
-                }}
-              >
-                <span
-                  className="font-pixel text-sm sm:text-base"
-                  style={{ color: hud.accentColor }}
-                >
-                  Level {hud.levelUpBanner.level} · {hud.levelUpBanner.name}
-                </span>
-                <span className="font-retro mt-0.5 text-base leading-none text-[#FFF2D4] sm:text-lg">
-                  Collect {hud.levelUpBanner.collectibleTheme}
-                  {hud.levelUpBanner.isEndless ? ' (Endless+ Speed!)' : ''}
-                </span>
-              </div>
             </div>
           )}
 
