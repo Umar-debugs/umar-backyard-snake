@@ -191,7 +191,7 @@ export default function App() {
 
   return (
     <div
-      className={`relative flex h-[100dvh] w-screen flex-col items-center px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] select-none transition-colors duration-700 ${
+      className={`relative flex h-[100dvh] w-screen flex-col items-center px-2 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.35rem,env(safe-area-inset-bottom))] select-none transition-colors duration-700 ${
         isPlayingOrOverlay && !isDemoTour
           ? 'justify-start overflow-y-auto lg:justify-center lg:overflow-hidden'
           : 'justify-center overflow-hidden'
@@ -310,10 +310,10 @@ export default function App() {
 
       {/* Top Perimeter HUD Bar (visible during Play / Pause / Game Over) */}
       {isPlayingOrOverlay && !isDemoTour && (
-        <div className="z-20 mb-2 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-230px)*4/3))] items-center justify-between gap-2 sm:mb-2.5 sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]">
+        <div className="z-20 mb-1.5 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-295px)*4/3))] items-center justify-between gap-2 sm:mb-2.5 sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]">
           {/* Score & Best */}
           <div
-            className="flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 retro-panel-border sm:gap-3.5 sm:px-3.5"
+            className="flex items-center gap-2.5 rounded-sm px-2.5 py-1 retro-panel-border sm:gap-3.5 sm:px-3.5 sm:py-1.5"
             style={{ backgroundColor: hud.frameBg }}
           >
             <div className="flex items-baseline gap-1.5">
@@ -422,7 +422,7 @@ export default function App() {
             : `flex w-full shrink-0 items-stretch justify-center gap-3 ${
                 hud.state === 'TITLE_MENU'
                   ? 'max-w-[min(96vw,calc((100dvh-44px)*4/3))]'
-                  : 'max-w-[min(96vw,calc((100dvh-230px)*4/3))] sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]'
+                  : 'max-w-[min(96vw,calc((100dvh-295px)*4/3))] sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:max-w-[min(96vw,calc((100dvh-146px)*4/3+216px))]'
               }`
         }
         style={
@@ -1128,7 +1128,7 @@ export default function App() {
       {showRightGuide && !mapOpen && (
         <div
           aria-label={`Level ${hud.currentLevel} collectible guide`}
-          className="mt-2 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-230px)*4/3))] flex-col gap-1 rounded-[4px] px-2 py-1.5 retro-panel-border sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:hidden"
+          className="mt-1.5 flex w-full shrink-0 max-w-[min(96vw,calc((100dvh-295px)*4/3))] flex-col gap-1 rounded-[4px] px-2 py-1 retro-panel-border sm:mt-2 sm:py-1.5 sm:max-w-[min(96vw,calc((100dvh-180px)*4/3))] lg:hidden"
           style={{ backgroundColor: hud.frameBg }}
         >
           <div className="flex items-center justify-between gap-2 px-0.5 text-xs leading-none">
@@ -1160,7 +1160,7 @@ export default function App() {
           </div>
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
             <div
-              className="flex shrink-0 items-center gap-1.5 rounded-[3px] border border-[#B71C1C]/80 bg-[#3B1714]/90 px-2 py-1"
+              className="flex shrink-0 items-center gap-1.5 rounded-[3px] border border-[#B71C1C]/80 bg-[#3B1714]/90 px-2 py-0.5 sm:py-1"
               title="Avoid the grenade — touching it resets this level's score and snake size"
             >
               {bombIcons[hud.biome] && (
@@ -1180,7 +1180,7 @@ export default function App() {
               return (
                 <div
                   key={item.id}
-                  className="flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-1"
+                  className="flex shrink-0 items-center gap-1.5 rounded-[3px] border px-2 py-0.5 sm:py-1"
                   style={
                     isLastEaten
                       ? {

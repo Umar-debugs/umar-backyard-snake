@@ -90,7 +90,7 @@ export function SlideDPad({ frameBg, onDirection }: SlideDPadProps) {
   };
 
   return (
-    <div className="mt-auto shrink-0 pt-2 pb-1 md:hidden">
+    <div className="mt-auto shrink-0 pt-1.5 pb-0.5 md:hidden">
       <div
         ref={zoneRef}
         role="group"
@@ -100,7 +100,7 @@ export function SlideDPad({ frameBg, onDirection }: SlideDPadProps) {
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onLostPointerCapture={handlePointerEnd}
-        className="relative grid touch-none grid-cols-3 grid-rows-2 gap-2.5 rounded-[10px] border-2 border-dashed border-[#FFE082]/35 bg-[#22140A]/52 p-2.5"
+        className="relative grid touch-none grid-cols-3 grid-rows-2 gap-2 rounded-[10px] border-2 border-dashed border-[#FFE082]/35 bg-[#22140A]/52 p-2 sm:gap-2.5 sm:p-2.5"
       >
         {DIRECTIONS.map(({ dir, label, Icon, gridClass }) => {
           const isActive = activeDir === dir;
@@ -111,7 +111,7 @@ export function SlideDPad({ frameBg, onDirection }: SlideDPadProps) {
                 btnRefs.current[dir] = el;
               }}
               aria-label={label}
-              className={`${gridClass} pointer-events-none flex h-14 w-[76px] sm:w-[82px] items-center justify-center rounded-[6px] border-[3px] border-[#1F1208] transition-transform duration-75 ${
+              className={`${gridClass} pointer-events-none flex h-[50px] w-[76px] sm:h-14 sm:w-[82px] items-center justify-center rounded-[6px] border-[3px] border-[#1F1208] transition-transform duration-75 ${
                 isActive
                   ? 'translate-y-0.5 bg-[#E8A92E] text-[#261408] shadow-[0_0_0_2px_#FFF3C4,0_2px_0_rgba(16,26,10,0.65)]'
                   : 'text-[#FFF3D6] retro-panel-border'
